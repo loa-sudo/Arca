@@ -277,7 +277,7 @@ export function ReportesView({
     try {
       const supabase = createClient();
 
-      // Cargar detalle de movimientos del período (salidas, entradas, traslados, ajustes)
+      // Cargar detalle de movimientos activos del período (salidas, entradas, traslados, ajustes)
       let movQuery = supabase
         .from("movimientos")
         .select(
@@ -297,6 +297,7 @@ export function ReportesView({
           )
         `
         )
+        .eq("estado", "activo")
         .order("fecha", { ascending: false })
         .limit(600);
 

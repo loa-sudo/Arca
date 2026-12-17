@@ -94,6 +94,66 @@ export type Database = {
         }
         Relationships: []
       }
+      auditoria_eventos: {
+        Row: {
+          accion: string
+          datos_anteriores: Json | null
+          datos_nuevos: Json | null
+          entidad_id: string | null
+          entidad_ref: string
+          entidad_tipo: string
+          fecha: string
+          id: string
+          modulo: string
+          motivo: string
+          resumen: string
+          usuario_id: string | null
+          usuario_nombre: string
+          usuario_rol: string
+        }
+        ComputedFields: never
+        Insert: {
+          accion: string
+          datos_anteriores?: Json | null
+          datos_nuevos?: Json | null
+          entidad_id?: string | null
+          entidad_ref?: string
+          entidad_tipo?: string
+          fecha?: string
+          id?: string
+          modulo: string
+          motivo?: string
+          resumen?: string
+          usuario_id?: string | null
+          usuario_nombre?: string
+          usuario_rol?: string
+        }
+        Update: {
+          accion?: string
+          datos_anteriores?: Json | null
+          datos_nuevos?: Json | null
+          entidad_id?: string | null
+          entidad_ref?: string
+          entidad_tipo?: string
+          fecha?: string
+          id?: string
+          modulo?: string
+          motivo?: string
+          resumen?: string
+          usuario_id?: string | null
+          usuario_nombre?: string
+          usuario_rol?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "auditoria_eventos_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "perfiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       clientes: {
         Row: {
           activo: boolean
@@ -337,38 +397,56 @@ export type Database = {
         Row: {
           almacen_destino_id: string | null
           almacen_origen_id: string | null
+          anulado_en: string | null
+          anulado_por: string | null
           cliente_id: string | null
           correlativo_profit: string
+          documento_anterior: string
+          estado: string
           fecha: string
           id: string
           id_externo: string | null
+          motivo_anulacion: string
           nota: string
           tipo: string
+          tipo_documento: string
           usuario_id: string
         }
         ComputedFields: never
         Insert: {
           almacen_destino_id?: string | null
           almacen_origen_id?: string | null
+          anulado_en?: string | null
+          anulado_por?: string | null
           cliente_id?: string | null
           correlativo_profit?: string
+          documento_anterior?: string
+          estado?: string
           fecha?: string
           id?: string
           id_externo?: string | null
+          motivo_anulacion?: string
           nota?: string
           tipo: string
+          tipo_documento?: string
           usuario_id: string
         }
         Update: {
           almacen_destino_id?: string | null
           almacen_origen_id?: string | null
+          anulado_en?: string | null
+          anulado_por?: string | null
           cliente_id?: string | null
           correlativo_profit?: string
+          documento_anterior?: string
+          estado?: string
           fecha?: string
           id?: string
           id_externo?: string | null
+          motivo_anulacion?: string
           nota?: string
           tipo?: string
+          tipo_documento?: string
           usuario_id?: string
         }
         Relationships: [
@@ -384,6 +462,13 @@ export type Database = {
             columns: ["almacen_origen_id"]
             isOneToOne: false
             referencedRelation: "almacenes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "movimientos_anulado_por_fkey"
+            columns: ["anulado_por"]
+            isOneToOne: false
+            referencedRelation: "perfiles"
             referencedColumns: ["id"]
           },
           {
@@ -859,6 +944,10 @@ export type Database = {
         Args: { p_crear_faltantes?: boolean; p_items: Json }
         Returns: Json
       }
+      anular_movimiento_admin: {
+        Args: { p_motivo: string; p_movimiento_id: string }
+        Returns: Json
+      }
       aprobar_y_aplicar_solicitud: {
         Args: { p_correlativo_profit: string; p_solicitud_id: string }
         Returns: Json
@@ -896,6 +985,15 @@ export type Database = {
           unidad: string
           unidades_salidas: number
         }[]
+      }
+      cambiar_documento_movimiento: {
+        Args: {
+          p_motivo: string
+          p_movimiento_id: string
+          p_nuevo_correlativo: string
+          p_nuevo_tipo_documento: string
+        }
+        Returns: Json
       }
       crear_etiqueta_envio: {
         Args: {
@@ -1020,6 +1118,19 @@ export type Database = {
           p_items?: Json
           p_nota?: string
           p_tipo: string
+        }
+        Returns: Json
+      }
+      registrar_movimiento_carrito_v2: {
+        Args: {
+          p_almacen_destino_id?: string
+          p_almacen_origen_id: string
+          p_cliente_id?: string
+          p_correlativo_profit?: string
+          p_items?: Json
+          p_nota?: string
+          p_tipo: string
+          p_tipo_documento?: string
         }
         Returns: Json
       }

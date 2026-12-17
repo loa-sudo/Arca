@@ -4,13 +4,17 @@ import type {
   EstadoStock,
 } from "@/modules/inventario/types";
 import type { ClienteRow } from "@/modules/clientes/types";
-import type { TipoMovimiento } from "@/modules/movimientos/types";
+import type {
+  TipoDocumentoMovimiento,
+  TipoMovimiento,
+} from "@/modules/movimientos/types";
 
 const DB_NAME = "stockpro_offline_v1";
 const DB_VERSION = 1;
 
 export interface RegistrarMovimientoPayload {
   tipo: TipoMovimiento;
+  tipo_documento?: TipoDocumentoMovimiento;
   almacen_origen_id: string;
   almacen_destino_id?: string | null;
   cliente_id?: string | null;

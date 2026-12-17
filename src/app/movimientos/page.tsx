@@ -55,11 +55,17 @@ async function MovimientosLoader({
           `
           id,
           tipo,
+          tipo_documento,
+          estado,
           correlativo_profit,
+          documento_anterior,
           nota,
           fecha,
+          anulado_en,
+          motivo_anulacion,
+          anulado_por_usuario:perfiles!movimientos_anulado_por_fkey ( nombre ),
           cliente:clientes ( id, nombre, rif_cedula ),
-          usuario:perfiles ( nombre ),
+          usuario:perfiles!movimientos_usuario_id_fkey ( nombre ),
           almacen_origen:almacenes!movimientos_almacen_origen_id_fkey ( codigo, nombre ),
           almacen_destino:almacenes!movimientos_almacen_destino_id_fkey ( codigo, nombre ),
           detalles:movimientos_detalle (
@@ -74,6 +80,28 @@ async function MovimientosLoader({
         .order("fecha", { ascending: false })
         .limit(150),
     ]);
+
+  const movIds = (movs ?? []).map((m) => m.id);
+  const etiquetasPorMov = new Map<string, number>();
+  if (movIds.length > 0) {
+    const { data: etiqs } = await supabase
+      .from("etiquetas_envio")
+      .select("movimiento_id")
+      .in("movimiento_id", movIds);
+    for (const e of etiqs ?? []) {
+      if (e.movimiento_id) {
+        etiquetasPorMov.set(
+          e.movimiento_id,
+          (etiquetasPorMov.get(e.movimiento_id) ?? 0) + 1
+        );
+      }
+    }
+  }
+
+  const historialEnriquecido = (movs ?? []).map((m) => ({
+    ...m,
+    etiquetas_vinculadas_count: etiquetasPorMov.get(m.id) ?? 0,
+  })) as unknown as MovimientoHistorialItem[];
 
   let articuloInicialCarrito: ArticuloEscaneadoCarrito | null = null;
   if (agregarParam && sesion.puedeOperar) {
@@ -121,9 +149,10 @@ async function MovimientosLoader({
       <MovimientosView
         almacenes={almacenes ?? []}
         clientesIniciales={clientes ?? []}
-        historialInicial={(movs ?? []) as unknown as MovimientoHistorialItem[]}
+        historialInicial={historialEnriquecido}
         articuloInicialCarrito={articuloInicialCarrito}
         puedeOperar={sesion.puedeOperar}
+        esAdmin={sesion.esAdmin}
         rolUsuario={sesion.rol}
         sedeUsuario={sesion.sedeAsignada}
       />

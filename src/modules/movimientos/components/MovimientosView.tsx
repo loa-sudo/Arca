@@ -26,6 +26,11 @@ import {
   QrCode,
   CloudUpload,
   RefreshCw,
+  FileText,
+  Ban,
+  ShieldAlert,
+  ArrowRight,
+  ScrollText,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -47,11 +52,18 @@ import {
 import type { AlmacenBasico, ArticuloBusqueda } from "@/modules/inventario/types";
 import type { ClienteRow } from "@/modules/clientes/types";
 import { crearClienteAction } from "@/modules/clientes/actions";
-import { registrarMovimientoCarritoAction } from "../actions";
-import type {
-  ItemCarrito,
-  MovimientoHistorialItem,
-  TipoMovimiento,
+import {
+  anularMovimientoAdminAction,
+  cambiarDocumentoMovimientoAction,
+  registrarMovimientoCarritoAction,
+} from "../actions";
+import {
+  etiquetaTipoDocumento,
+  TIPOS_DOCUMENTO_OPCIONES,
+  type ItemCarrito,
+  type MovimientoHistorialItem,
+  type TipoDocumentoMovimiento,
+  type TipoMovimiento,
 } from "../types";
 
 interface MovimientosViewProps {
@@ -60,6 +72,7 @@ interface MovimientosViewProps {
   historialInicial: MovimientoHistorialItem[];
   articuloInicialCarrito?: ArticuloEscaneadoCarrito | null;
   puedeOperar: boolean;
+  esAdmin: boolean;
   rolUsuario: RolUsuario;
   sedeUsuario: SedeAsignada;
 }
@@ -114,12 +127,28 @@ function badgeTipo(tipo: string): string {
   }
 }
 
+function badgeDocumento(tipoDoc: string): string {
+  switch (tipoDoc) {
+    case "factura":
+      return "bg-indigo-50 text-indigo-700 border-indigo-200";
+    case "nota_entrega":
+      return "bg-sky-50 text-sky-700 border-sky-200";
+    case "traslado":
+      return "bg-blue-50 text-blue-700 border-blue-200";
+    case "ajuste":
+      return "bg-amber-50 text-amber-800 border-amber-200";
+    default:
+      return "bg-zinc-100 text-zinc-600 border-zinc-200";
+  }
+}
+
 export function MovimientosView({
   almacenes,
   clientesIniciales,
   historialInicial,
   articuloInicialCarrito,
   puedeOperar,
+  esAdmin,
   rolUsuario,
   sedeUsuario,
 }: MovimientosViewProps) {
@@ -152,6 +181,8 @@ export function MovimientosView({
 
   // Estado del carrito
   const [tipo, setTipo] = useState<TipoMovimiento>("salida");
+  const [tipoDocumento, setTipoDocumento] =
+    useState<TipoDocumentoMovimiento>("factura");
   const [almacenOrigenId, setAlmacenOrigenId] = useState(almacenInicialOrigen);
   const [almacenDestinoId, setAlmacenDestinoId] = useState(
     almacenes.find((a) => a.id !== almacenInicialOrigen)?.id ?? ""
@@ -207,13 +238,27 @@ export function MovimientosView({
   // Filtros de bitácora
   const [filtroBitacora, setFiltroBitacora] = useState("");
   const [filtroTipoBit, setFiltroTipoBit] = useState("todos");
+  const [filtroEstadoBit, setFiltroEstadoBit] = useState<"todos" | "activo" | "anulado">("todos");
   const [expandidos, setExpandidos] = useState<Set<string>>(new Set());
+
+  // Modales exclusivos de Administrador (Cambio N/E -> Factura y Anulación contable)
+  const [modalDocMov, setModalDocMov] = useState<MovimientoHistorialItem | null>(null);
+  const [docNuevoTipo, setDocNuevoTipo] = useState<TipoDocumentoMovimiento>("factura");
+  const [docNuevoCorr, setDocNuevoCorr] = useState("");
+  const [docMotivo, setDocMotivo] = useState("");
+  const [guardandoDoc, setGuardandoDoc] = useState(false);
+
+  const [modalAnularMov, setModalAnularMov] = useState<MovimientoHistorialItem | null>(null);
+  const [anularMotivo, setAnularMotivo] = useState("");
+  const [anulando, setAnulando] = useState(false);
 
   const correlativoDuplicado = useMemo(() => {
     const c = correlativo.trim();
     if (!c) return false;
     return historialInicial.some(
-      (h) => h.correlativo_profit.toLowerCase() === c.toLowerCase()
+      (h) =>
+        h.estado !== "anulado" &&
+        h.correlativo_profit.toLowerCase() === c.toLowerCase()
     );
   }, [correlativo, historialInicial]);
 
@@ -387,6 +432,7 @@ export function MovimientosView({
 
     const payload = {
       tipo,
+      tipo_documento: tipoDocumento,
       almacen_origen_id: almacenOrigenId,
       almacen_destino_id: tipo === "traslado" ? almacenDestinoId : null,
       cliente_id: clienteId || null,
@@ -469,10 +515,14 @@ export function MovimientosView({
     const q = filtroBitacora.trim().toLowerCase();
     return historialInicial.filter((h) => {
       if (filtroTipoBit !== "todos" && h.tipo !== filtroTipoBit) return false;
+      if (filtroEstadoBit !== "todos" && h.estado !== filtroEstadoBit) return false;
       if (!q) return true;
       const enCabecera =
         h.correlativo_profit.toLowerCase().includes(q) ||
+        (h.documento_anterior ?? "").toLowerCase().includes(q) ||
+        etiquetaTipoDocumento(h.tipo_documento).toLowerCase().includes(q) ||
         h.nota.toLowerCase().includes(q) ||
+        (h.motivo_anulacion ?? "").toLowerCase().includes(q) ||
         (h.cliente?.nombre ?? "").toLowerCase().includes(q) ||
         (h.usuario?.nombre ?? "").toLowerCase().includes(q);
       if (enCabecera) return true;
@@ -482,7 +532,83 @@ export function MovimientosView({
           (d.articulo?.descripcion ?? "").toLowerCase().includes(q)
       );
     });
-  }, [historialInicial, filtroBitacora, filtroTipoBit]);
+  }, [historialInicial, filtroBitacora, filtroTipoBit, filtroEstadoBit]);
+
+  function abrirModalCambiarDoc(m: MovimientoHistorialItem) {
+    setModalDocMov(m);
+    setDocNuevoTipo(m.tipo_documento === "nota_entrega" ? "factura" : m.tipo_documento);
+    setDocNuevoCorr(m.correlativo_profit || "");
+    setDocMotivo(
+      m.tipo_documento === "nota_entrega"
+        ? "Conversión de Nota de Entrega a Factura fiscal"
+        : ""
+    );
+    setError(null);
+  }
+
+  async function confirmarCambiarDoc(e: React.FormEvent) {
+    e.preventDefault();
+    if (!modalDocMov) return;
+    setGuardandoDoc(true);
+    setError(null);
+    setAviso(null);
+    try {
+      const res = await cambiarDocumentoMovimientoAction({
+        movimiento_id: modalDocMov.id,
+        nuevo_tipo_documento: docNuevoTipo,
+        nuevo_correlativo: docNuevoCorr,
+        motivo: docMotivo,
+      });
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      setAviso(
+        `Documento actualizado a ${etiquetaTipoDocumento(docNuevoTipo)}${
+          docNuevoCorr.trim() ? ` #${docNuevoCorr.trim()}` : ""
+        } sin modificar el stock. Quedó registrado en la Bitácora Inalterable.`
+      );
+      setModalDocMov(null);
+      router.refresh();
+    } finally {
+      setGuardandoDoc(false);
+    }
+  }
+
+  function abrirModalAnular(m: MovimientoHistorialItem) {
+    setModalAnularMov(m);
+    setAnularMotivo("");
+    setError(null);
+  }
+
+  async function confirmarAnularMovimiento(e: React.FormEvent) {
+    e.preventDefault();
+    if (!modalAnularMov) return;
+    setAnulando(true);
+    setError(null);
+    setAviso(null);
+    try {
+      const res = await anularMovimientoAdminAction({
+        movimiento_id: modalAnularMov.id,
+        motivo: anularMotivo,
+      });
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      const etiqAviso =
+        (res.resultado?.etiquetas_vinculadas ?? 0) > 0
+          ? ` Recuerda revisar/anular las ${res.resultado?.etiquetas_vinculadas} etiqueta(s) de envío asociadas en el módulo Etiquetas.`
+          : "";
+      setAviso(
+        `Movimiento anulado contablemente: se revirtieron ${res.resultado?.total_items ?? 0} artículo(s) (${res.resultado?.total_unidades ?? 0} u.) al stock y se registró en la Bitácora Inalterable.${etiqAviso}`
+      );
+      setModalAnularMov(null);
+      router.refresh();
+    } finally {
+      setAnulando(false);
+    }
+  }
 
   function toggleExpandir(id: string) {
     setExpandidos((prev) => {
@@ -634,7 +760,18 @@ export function MovimientosView({
                     <button
                       key={t.id}
                       type="button"
-                      onClick={() => setTipo(t.id)}
+                      onClick={() => {
+                        setTipo(t.id);
+                        if (t.id === "traslado") setTipoDocumento("traslado");
+                        else if (t.id === "ajuste") setTipoDocumento("ajuste");
+                        else if (t.id === "salida") {
+                          if (tipoDocumento !== "nota_entrega") {
+                            setTipoDocumento("factura");
+                          }
+                        } else {
+                          setTipoDocumento("otro");
+                        }
+                      }}
                       className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
                         activo
                           ? t.colorActivo
@@ -959,25 +1096,46 @@ export function MovimientosView({
                 )}
               </div>
 
-              <div>
-                <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
-                  Correlativo Profit Plus (Factura / Nota / Ajuste)
-                </label>
-                <input
-                  type="text"
-                  value={correlativo}
-                  onChange={(e) => setCorrelativo(e.target.value)}
-                  placeholder="Ej. 302, FAC-004512, NE-1100…"
-                  className="w-full px-3 py-2 text-sm font-mono bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:border-[#E00010] focus:bg-white"
-                />
-                {correlativoDuplicado && (
-                  <p className="text-[11px] text-amber-700 mt-1 flex items-center gap-1">
-                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    Este correlativo ya aparece en un movimiento previo.
-                    Verifica que no sea un despacho repetido.
-                  </p>
-                )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                    Tipo de documento
+                  </label>
+                  <select
+                    value={tipoDocumento}
+                    onChange={(e) =>
+                      setTipoDocumento(e.target.value as TipoDocumentoMovimiento)
+                    }
+                    className="w-full px-3 py-2 text-xs font-semibold bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:border-[#E00010]"
+                  >
+                    {TIPOS_DOCUMENTO_OPCIONES.map((op) => (
+                      <option key={op.id} value={op.id}>
+                        {op.etiqueta} ({op.abrev})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                    Correlativo Profit Plus
+                  </label>
+                  <input
+                    type="text"
+                    value={correlativo}
+                    onChange={(e) => setCorrelativo(e.target.value)}
+                    placeholder="Ej. 302, FAC-004512, NE-1100…"
+                    className="w-full px-3 py-2 text-sm font-mono bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:border-[#E00010] focus:bg-white"
+                  />
+                </div>
               </div>
+              {correlativoDuplicado && (
+                <p className="text-[11px] text-amber-700 flex items-center gap-1">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  Este correlativo ya aparece en un movimiento activo previo.
+                  Verifica que no sea un despacho repetido.
+                </p>
+              )}
 
               {/* Selector de cliente (especialmente útil en Salidas) */}
               <div>
@@ -1113,7 +1271,7 @@ export function MovimientosView({
               />
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto">
+            <div className="flex flex-wrap items-center gap-1.5">
               {[
                 ["todos", "Todos"],
                 ["salida", "Salidas"],
@@ -1134,6 +1292,41 @@ export function MovimientosView({
                   {label}
                 </button>
               ))}
+
+              <div className="w-px h-6 bg-zinc-200 mx-0.5 hidden sm:block" />
+
+              {(
+                [
+                  ["todos", "Activos y Anulados"],
+                  ["activo", "Solo Activos"],
+                  ["anulado", "Anulados"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setFiltroEstadoBit(id)}
+                  className={`px-2.5 py-2 rounded-xl text-xs font-semibold border whitespace-nowrap cursor-pointer ${
+                    filtroEstadoBit === id
+                      ? id === "anulado"
+                        ? "bg-red-700 text-white border-red-700"
+                        : "bg-[#E00010] text-white border-[#E00010]"
+                      : "bg-white text-zinc-600 border-zinc-200"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+
+              {esAdmin && (
+                <Link
+                  href="/auditoria"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 bg-white hover:border-[#E00010] hover:text-[#E00010] text-xs font-bold text-zinc-800 whitespace-nowrap transition ml-auto"
+                >
+                  <ScrollText className="w-3.5 h-3.5 text-[#E00010]" />
+                  <span>Auditoría Inalterable</span>
+                </Link>
+              )}
             </div>
           </div>
 
@@ -1145,6 +1338,7 @@ export function MovimientosView({
             <div className="space-y-2">
               {historialFiltrado.slice(0, 100).map((m) => {
                 const abierto = expandidos.has(m.id);
+                const esAnulado = m.estado === "anulado";
                 const totalU = m.detalles.reduce(
                   (acc, d) => acc + Math.abs(d.cantidad),
                   0
@@ -1152,7 +1346,11 @@ export function MovimientosView({
                 return (
                   <div
                     key={m.id}
-                    className="bg-white border border-zinc-200 rounded-2xl overflow-hidden"
+                    className={`bg-white border rounded-2xl overflow-hidden ${
+                      esAnulado
+                        ? "border-red-200/90 bg-red-50/20"
+                        : "border-zinc-200"
+                    }`}
                   >
                     <button
                       type="button"
@@ -1168,9 +1366,35 @@ export function MovimientosView({
                           >
                             {m.tipo}
                           </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badgeDocumento(
+                              m.tipo_documento
+                            )}`}
+                          >
+                            {etiquetaTipoDocumento(m.tipo_documento)}
+                          </span>
+                          {esAnulado && (
+                            <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold uppercase tracking-wide">
+                              ANULADO
+                            </span>
+                          )}
                           {m.correlativo_profit && (
-                            <span className="font-mono text-xs font-bold text-zinc-900">
+                            <span
+                              className={`font-mono text-xs font-bold ${
+                                esAnulado
+                                  ? "line-through text-zinc-400"
+                                  : "text-zinc-900"
+                              }`}
+                            >
                               Profit #{m.correlativo_profit}
+                            </span>
+                          )}
+                          {m.documento_anterior && (
+                            <span
+                              title={`Referencia previa: ${m.documento_anterior}`}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-[10px] font-semibold text-blue-800"
+                            >
+                              Antes: {m.documento_anterior}
                             </span>
                           )}
                           <span className="text-[11px] text-zinc-400">
@@ -1199,11 +1423,32 @@ export function MovimientosView({
                           ) : null}
                           {m.nota || m.usuario?.nombre || "Sin nota"}
                         </p>
+                        {esAnulado && (
+                          <p className="text-[11px] text-red-700 font-semibold">
+                            Anulado por {m.anulado_por_usuario?.nombre || "Admin"}
+                            {m.anulado_en
+                              ? ` el ${new Date(m.anulado_en).toLocaleString("es-VE", {
+                                  day: "2-digit",
+                                  month: "2-digit",
+                                  year: "numeric",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}`
+                              : ""}
+                            {m.motivo_anulacion ? ` · Motivo: ${m.motivo_anulacion}` : ""}
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
                         <div className="text-right">
-                          <p className="text-xs font-bold text-zinc-900">
+                          <p
+                            className={`text-xs font-bold ${
+                              esAnulado
+                                ? "line-through text-zinc-400"
+                                : "text-zinc-900"
+                            }`}
+                          >
                             {m.detalles.length} art. · {totalU} u.
                           </p>
                           <p className="text-[10px] text-zinc-400">
@@ -1220,18 +1465,50 @@ export function MovimientosView({
 
                     {abierto && (
                       <div className="border-t border-zinc-100 bg-zinc-50/70 px-4 py-2.5 divide-y divide-zinc-200/60 text-xs">
-                        {m.tipo === "salida" && puedeOperar && (
-                          <div className="pb-2.5 mb-1 flex items-center justify-between gap-2">
-                            <span className="text-[11px] text-zinc-500">
-                              ¿Despacho por encomienda? Genera la guía con los datos prellenados:
-                            </span>
-                            <Link
-                              href={`/etiquetas?movimiento_id=${m.id}`}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E00010] hover:bg-[#B8000D] text-white text-[11px] font-bold transition shrink-0"
-                            >
-                              <Tag className="w-3.5 h-3.5" />
-                              <span>Crear etiqueta de envío</span>
-                            </Link>
+                        {!esAnulado && (
+                          <div className="pb-2.5 mb-1 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {m.tipo === "salida" && puedeOperar && (
+                                <Link
+                                  href={`/etiquetas?movimiento_id=${m.id}`}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E00010] hover:bg-[#B8000D] text-white text-[11px] font-bold transition shrink-0"
+                                >
+                                  <Tag className="w-3.5 h-3.5" />
+                                  <span>Crear etiqueta de envío</span>
+                                </Link>
+                              )}
+                              {m.etiquetas_vinculadas_count > 0 && (
+                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
+                                  <Tag className="w-3 h-3" />
+                                  {m.etiquetas_vinculadas_count} guía(s) asociada(s)
+                                </span>
+                              )}
+                            </div>
+
+                            {esAdmin && (
+                              <div className="flex flex-wrap items-center gap-1.5 ml-auto">
+                                <button
+                                  type="button"
+                                  onClick={() => abrirModalCambiarDoc(m)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-bold transition cursor-pointer"
+                                >
+                                  <FileText className="w-3.5 h-3.5" />
+                                  <span>
+                                    {m.tipo_documento === "nota_entrega"
+                                      ? "Convertir a Factura / Editar Doc."
+                                      : "Cambiar Doc. / Correlativo"}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => abrirModalAnular(m)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-600 hover:text-white text-red-700 text-[11px] font-bold transition cursor-pointer"
+                                >
+                                  <Ban className="w-3.5 h-3.5" />
+                                  <span>Anular movimiento</span>
+                                </button>
+                              </div>
+                            )}
                           </div>
                         )}
                         {m.detalles.map((d) => (
@@ -1259,7 +1536,9 @@ export function MovimientosView({
                             <div className="text-right shrink-0 tabular-nums">
                               <span
                                 className={`font-bold ${
-                                  d.cantidad > 0
+                                  esAnulado
+                                    ? "line-through text-zinc-400"
+                                    : d.cantidad > 0
                                     ? "text-emerald-700"
                                     : "text-red-700"
                                 }`}
@@ -1281,6 +1560,238 @@ export function MovimientosView({
           )}
         </div>
       )}
+      {/* Modal Solo Admin: Cambiar Tipo de Documento (ej. Nota de Entrega -> Factura) / Correlativo */}
+      {modalDocMov && (
+        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <form
+            onSubmit={confirmarCambiarDoc}
+            className="bg-white border border-zinc-200 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-zinc-900 flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-indigo-600" />
+                  <span>Cambiar documento / Correlativo Profit</span>
+                </h3>
+                <p className="text-[11px] text-zinc-500 mt-0.5">
+                  Acción exclusiva de Administrador · Queda registrada en la Bitácora Inalterable.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalDocMov(null)}
+                className="p-1.5 rounded-lg border border-zinc-200 text-zinc-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs space-y-1">
+              <p className="text-[11px] font-semibold text-zinc-500">Documento actual:</p>
+              <p className="font-bold text-zinc-900 flex items-center gap-1.5 flex-wrap">
+                <span>{etiquetaTipoDocumento(modalDocMov.tipo_documento)}</span>
+                <span className="font-mono">
+                  {modalDocMov.correlativo_profit
+                    ? `#${modalDocMov.correlativo_profit}`
+                    : "(sin correlativo)"}
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 text-indigo-600" />
+                <span className="text-indigo-700">
+                  {etiquetaTipoDocumento(docNuevoTipo)}
+                  {docNuevoCorr.trim() ? ` #${docNuevoCorr.trim()}` : ""}
+                </span>
+              </p>
+              <p className="text-[11px] text-emerald-700 font-medium">
+                El stock físico no se modificará; se conservará la referencia previa visible en el historial.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                  Nuevo tipo de documento *
+                </label>
+                <select
+                  value={docNuevoTipo}
+                  onChange={(e) =>
+                    setDocNuevoTipo(e.target.value as TipoDocumentoMovimiento)
+                  }
+                  className="w-full px-3 py-2 text-xs font-semibold bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:border-[#E00010]"
+                >
+                  {TIPOS_DOCUMENTO_OPCIONES.map((op) => (
+                    <option key={op.id} value={op.id}>
+                      {op.etiqueta} ({op.abrev})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                  Nuevo correlativo Profit
+                </label>
+                <input
+                  type="text"
+                  value={docNuevoCorr}
+                  onChange={(e) => setDocNuevoCorr(e.target.value)}
+                  placeholder="Ej. FAC-008912"
+                  className="w-full px-3 py-2 text-xs font-mono bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:border-[#E00010] focus:bg-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                Motivo del cambio (obligatorio para auditoría) *
+              </label>
+              <textarea
+                rows={2}
+                required
+                minLength={3}
+                value={docMotivo}
+                onChange={(e) => setDocMotivo(e.target.value)}
+                placeholder="Ej. Cliente facturó la Nota de Entrega original…"
+                className="w-full px-3 py-2 text-xs bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:border-[#E00010] focus:bg-white resize-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setModalDocMov(null)}
+                className="px-3.5 py-2 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={guardandoDoc || docMotivo.trim().length < 3}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-45 text-white text-xs font-bold cursor-pointer"
+              >
+                {guardandoDoc ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                <span>Confirmar cambio</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal Solo Admin: Anular Movimiento Contablemente */}
+      {modalAnularMov && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <form
+            onSubmit={confirmarAnularMovimiento}
+            className="bg-white border border-red-200 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-red-700 flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4" />
+                  <span>Anular movimiento contablemente</span>
+                </h3>
+                <p className="text-[11px] text-zinc-500 mt-0.5">
+                  No borra el registro: lo marca como ANULADO, revierte el stock exacto y lo excluye de estadísticas.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalAnularMov(null)}
+                className="p-1.5 rounded-lg border border-zinc-200 text-zinc-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {modalAnularMov.etiquetas_vinculadas_count > 0 && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                <div>
+                  <p className="font-bold">
+                    Atención: este despacho tiene {modalAnularMov.etiquetas_vinculadas_count} etiqueta(s) de envío vinculada(s).
+                  </p>
+                  <p className="text-[11px] mt-0.5">
+                    Al anular el movimiento, recuerda verificar o cancelar la guía física en el módulo de Etiquetas.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs space-y-1.5 max-h-40 overflow-y-auto">
+              <p className="text-[11px] font-bold text-zinc-700">
+                Stock a revertir ({modalAnularMov.almacen_origen?.codigo ?? "Almacén"}
+                {modalAnularMov.almacen_destino
+                  ? ` ↔ ${modalAnularMov.almacen_destino.codigo}`
+                  : ""}
+                ):
+              </p>
+              {modalAnularMov.detalles.map((d) => {
+                const reverso = -d.cantidad;
+                return (
+                  <div
+                    key={d.id}
+                    className="flex items-center justify-between gap-2 text-[11px]"
+                  >
+                    <span className="truncate font-mono text-zinc-800">
+                      {d.articulo?.codigo_base ?? "ART"}{" "}
+                      <span className="font-sans text-zinc-500">
+                        · {d.articulo?.descripcion ?? ""}
+                      </span>
+                    </span>
+                    <span
+                      className={`font-bold shrink-0 ${
+                        reverso > 0 ? "text-emerald-700" : "text-red-700"
+                      }`}
+                    >
+                      {reverso > 0 ? `+${reverso}` : reverso} u.
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                Motivo de anulación (obligatorio, mín. 5 caracteres) *
+              </label>
+              <textarea
+                rows={2}
+                required
+                minLength={5}
+                value={anularMotivo}
+                onChange={(e) => setAnularMotivo(e.target.value)}
+                placeholder="Ej. Factura anulada en Profit / devolución completa del pedido antes de despacho…"
+                className="w-full px-3 py-2 text-xs bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:border-red-600 focus:bg-white resize-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setModalAnularMov(null)}
+                className="px-3.5 py-2 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={anulando || anularMotivo.trim().length < 5}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-45 text-white text-xs font-bold cursor-pointer"
+              >
+                {anulando ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Ban className="w-3.5 h-3.5" />
+                )}
+                <span>Confirmar anulación y revertir stock</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Escáner QR en modo Carrito para sumar artículos de estante seguidos */}
       <EscanerQRModal
         abierto={escanerCarritoAbierto}

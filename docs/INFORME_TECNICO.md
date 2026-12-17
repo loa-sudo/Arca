@@ -19,7 +19,7 @@ El sistema es una aplicación web progresiva (**PWA**) y multiplataforma constru
 
 ## 2. Stack Tecnológico
 
-Todas las versiones detalladas provienen del manifiesto [package.json](../package.json):
+Todas las versiones detalladas provienen del manifiesto [package.json](file:///C:/Users/Usuario/.gemini/antigravity/scratch/sistema-inventario-comercial/package.json):
 
 | Capa | Tecnología / Paquete | Versión | Función Principal |
 | :--- | :--- | :---: | :--- |
@@ -258,6 +258,7 @@ flowchart LR
 | `/conciliacion` | Operativa | Cruce contra PDF/Excel Profit Plus 2K8 + detección de negativos fiscales |
 | `/etiquetas` | Operativa | Generador de guías de envío (`4×6` / A4 / espejo) + calcomanías QR de estante |
 | `/usuarios` | Admin | Aprobación de cuentas, roles, permisos modulares y gestor de Sedes/Almacenes |
+| `/auditoria` | Admin | Bitácora de Auditoría Inalterable (solo lectura), filtros avanzados, visor Antes/Después y exportación Excel/PDF |
 | `/login` | Pública | Inicio de sesión y registro de cuenta |
 | `/pendiente` | Semi-pública | Sala de espera para cuentas pendientes de aprobación o suspendidas |
 | `/offline` | Pública | Pantalla de respaldo offline en Service Worker |
@@ -269,7 +270,12 @@ flowchart LR
 
 ### 5.2 Funciones RPC y Lógica Fiscal Clave
 
-- **RPCs PostgreSQL**: `buscar_articulos`, `registrar_movimiento_carrito`, `aprobar_y_aplicar_solicitud`, `obtener_estadisticas_inventario`, `obtener_conteo_semanal`, `crear_etiqueta_envio`, `actualizar_precios_lote`, `importar_catalogo_lote`, `importar_libro_historico`.
+- **RPCs PostgreSQL**: `buscar_articulos`, `registrar_movimiento_carrito`, `registrar_movimiento_carrito_v2`, `cambiar_documento_movimiento`, `anular_movimiento_admin`, `aprobar_y_aplicar_solicitud`, `obtener_estadisticas_inventario`, `obtener_conteo_semanal`, `crear_etiqueta_envio`, `actualizar_precios_lote`, `importar_catalogo_lote`, `importar_libro_historico`.
+- **Control Documental, Anulación Contable y Auditoría Inalterable (Fase 11)**:
+  - `public.movimientos` incorpora `tipo_documento` (`factura`, `nota_entrega`, `traslado`, `ajuste`, `otro`), `estado` (`activo`, `anulado`), `documento_anterior`, `anulado_por`, `anulado_en` y `motivo_anulacion`, sin política RLS directa de `UPDATE`.
+  - `cambiar_documento_movimiento` (solo Admin, `SECURITY DEFINER`, revocada para `PUBLIC`/`anon`) permite convertir `Nota de Entrega → Factura` o corregir correlativos exigiendo motivo obligatorio, sin alterar el stock y preservando la referencia anterior.
+  - `anular_movimiento_admin` (solo Admin, `SECURITY DEFINER`, bloqueos `FOR UPDATE` ordenados por `articulo_id`) marca el movimiento como `anulado`, revierte atómicamente el stock en origen (y destino en traslados), alerta si existen `etiquetas_envio` vinculadas y excluye los anulados de `obtener_estadisticas_inventario`, `buscar_articulos` y `obtener_conteo_semanal`.
+  - `public.auditoria_eventos` cuenta con RLS de solo lectura (`SELECT`) exclusivo para `admin`, sin políticas de mutación y con triggers `BEFORE UPDATE` y `BEFORE DELETE` (`private.bloquear_mutacion_auditoria`) que impiden físicamente cualquier alteración o borrado de registros históricos. Triggers automáticos auditan `movimientos`, `articulos` (altas, ediciones, archivado, precios/IVA), `solicitudes` y `perfiles`.
 - **Cálculo Fiscal en Presupuestos (`src/modules/presupuestos/types.ts`)**:
   - Cada ítem posee bandera booleana `aplica_iva`.
   - `monto_exento`: suma neta tras descuento de ítems con `aplica_iva = false`.

@@ -119,6 +119,12 @@ El sistema guarda automáticamente una copia local de tu catálogo (artículos, 
 * **Menús permitidos:** activa o desactiva módulos específicos para cada usuario.
 * **Sedes y Almacenes:** crea nuevos almacenes o actívalos/desactívalos sin tocar base de datos.
 
+### 4.11 Control Documental (`N/E → Factura`), Anulación Contable y Auditoría Inalterable (`/movimientos` y `/auditoria` — Solo Administrador)
+* **Tipo de Documento al despachar:** en el paso 3 del Carrito selecciona si el respaldo es **Factura**, **Nota de Entrega**, **Traslado**, **Ajuste** u **Otro** junto al correlativo Profit.
+* **Convertir Nota de Entrega a Factura (o corregir correlativo):** en la pestaña **Bitácora** de `/movimientos`, despliega el movimiento activo y pulsa **Convertir a Factura / Editar Doc.** Ingresa el nuevo tipo/correlativo y el motivo obligatorio. El stock **no** cambia y queda visible la referencia anterior (`Antes: Nota de Entrega #...`).
+* **Anular un movimiento sin borrar historial:** despliega el movimiento activo y pulsa **Anular movimiento**. Verás el resumen exacto del stock a revertir y, si existe una guía de envío asociada, recibirás una advertencia destacada. Al confirmar con motivo obligatorio, el registro queda marcado como **ANULADO**, el stock vuelve automáticamente a su almacén y el movimiento deja de sumarse en las estadísticas de ventas. *(Para devoluciones parciales de 1 solo artículo de un pedido, registra una Entrada/Ajuste normal).*
+* **Bitácora de Auditoría Inalterable (`/auditoria`):** accesible solo para Administradores desde el botón **Auditoría** en la cabecera. Registra automáticamente cada movimiento, conversión documental, anulación, cambio de precio/IVA, edición/archivado de artículos, aprobación de solicitudes y cambios de roles/usuarios. Ningún usuario —ni siquiera un Administrador— puede editar o borrar estos registros. Incluye filtros avanzados, comparador visual **Estado Anterior vs. Estado Nuevo** y exportación a **Excel** y **PDF**.
+
 ---
 
 ## 5. Cómo Subir tu Paquete Comercial a GitHub (Guía Rápida)

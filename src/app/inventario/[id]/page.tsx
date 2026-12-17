@@ -66,11 +66,15 @@ async function ArticuloDetalleLoader({
         stock_nuevo,
         movimiento:movimientos (
           tipo,
+          tipo_documento,
+          estado,
           correlativo_profit,
+          documento_anterior,
           fecha,
           nota,
+          motivo_anulacion,
           cliente:clientes ( nombre ),
-          usuario:perfiles ( nombre )
+          usuario:perfiles!movimientos_usuario_id_fkey ( nombre )
         )
       `
       )

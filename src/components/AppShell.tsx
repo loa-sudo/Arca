@@ -30,6 +30,7 @@ import {
   Share,
   CheckCircle2,
   CloudUpload,
+  ScrollText,
 } from "lucide-react";
 import type { SesionUsuario } from "@/lib/auth";
 import { tieneAccesoModulo, type ModuloId } from "@/lib/permisos";
@@ -101,6 +102,7 @@ function AppShellInner({ sesion, children }: AppShellProps) {
   const enReportes = pathname.startsWith("/reportes");
   const enConciliacion = pathname.startsWith("/conciliacion");
   const enUsuarios = pathname.startsWith("/usuarios");
+  const enAuditoria = pathname.startsWith("/auditoria");
 
   const navDesktop = [
     {
@@ -277,18 +279,32 @@ function AppShellInner({ sesion, children }: AppShellProps) {
             </button>
 
             {sesion.esAdmin && (
-              <Link
-                href="/usuarios"
-                title="Administrar usuarios, roles y permisos"
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition ${
-                  enUsuarios
-                    ? "border-[#E00010] bg-red-50 text-[#E00010]"
-                    : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400 hover:bg-zinc-50"
-                }`}
-              >
-                <UserCog className="w-4 h-4 text-[#E00010]" />
-                <span>Usuarios</span>
-              </Link>
+              <>
+                <Link
+                  href="/auditoria"
+                  title="Bitácora de Auditoría Inalterable (solo lectura)"
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition ${
+                    enAuditoria
+                      ? "border-[#E00010] bg-red-50 text-[#E00010]"
+                      : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400 hover:bg-zinc-50"
+                  }`}
+                >
+                  <ScrollText className="w-4 h-4 text-[#E00010]" />
+                  <span>Auditoría</span>
+                </Link>
+                <Link
+                  href="/usuarios"
+                  title="Administrar usuarios, roles y permisos"
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition ${
+                    enUsuarios
+                      ? "border-[#E00010] bg-red-50 text-[#E00010]"
+                      : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400 hover:bg-zinc-50"
+                  }`}
+                >
+                  <UserCog className="w-4 h-4 text-[#E00010]" />
+                  <span>Usuarios</span>
+                </Link>
+              </>
             )}
 
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-100 border border-zinc-200/70 text-xs text-zinc-700 whitespace-nowrap">
@@ -579,18 +595,32 @@ function AppShellInner({ sesion, children }: AppShellProps) {
               )}
 
               {sesion.esAdmin && (
-                <Link
-                  href="/usuarios"
-                  onClick={() => setDrawerMovilAbierto(false)}
-                  className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
-                    enUsuarios
-                      ? "bg-[#E00010] text-white"
-                      : "text-zinc-800 hover:bg-zinc-100"
-                  }`}
-                >
-                  <UserCog className="w-4 h-4 shrink-0 text-[#E00010]" />
-                  <span>Administrar Usuarios y Roles</span>
-                </Link>
+                <>
+                  <Link
+                    href="/auditoria"
+                    onClick={() => setDrawerMovilAbierto(false)}
+                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
+                      enAuditoria
+                        ? "bg-[#E00010] text-white"
+                        : "text-zinc-800 hover:bg-zinc-100"
+                    }`}
+                  >
+                    <ScrollText className="w-4 h-4 shrink-0 text-[#E00010]" />
+                    <span>Auditoría Inalterable</span>
+                  </Link>
+                  <Link
+                    href="/usuarios"
+                    onClick={() => setDrawerMovilAbierto(false)}
+                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
+                      enUsuarios
+                        ? "bg-[#E00010] text-white"
+                        : "text-zinc-800 hover:bg-zinc-100"
+                    }`}
+                  >
+                    <UserCog className="w-4 h-4 shrink-0 text-[#E00010]" />
+                    <span>Administrar Usuarios y Roles</span>
+                  </Link>
+                </>
               )}
             </div>
 

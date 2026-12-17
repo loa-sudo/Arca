@@ -10,7 +10,8 @@ export type ModuloId =
   | "reportes"
   | "conciliacion"
   | "importar"
-  | "usuarios";
+  | "usuarios"
+  | "auditoria";
 
 export interface DefinicionModulo {
   id: ModuloId;
@@ -84,6 +85,13 @@ export const MODULOS_SISTEMA: DefinicionModulo[] = [
     descripcion: "Aprobar cuentas nuevas, asignar roles, personalizar menús y suspender accesos.",
     soloAdmin: true,
   },
+  {
+    id: "auditoria",
+    nombre: "Auditoría Inalterable",
+    ruta: "/auditoria",
+    descripcion: "Bitácora de solo lectura protegida en PostgreSQL con toda la trazabilidad del sistema.",
+    soloAdmin: true,
+  },
 ];
 
 export const MODULOS_DEFAULT_POR_ROL: Record<RolUsuario, ModuloId[]> = {
@@ -98,6 +106,7 @@ export const MODULOS_DEFAULT_POR_ROL: Record<RolUsuario, ModuloId[]> = {
     "conciliacion",
     "importar",
     "usuarios",
+    "auditoria",
   ],
   almacenista: [
     "inventario",
@@ -191,6 +200,13 @@ export const MATRIZ_CAPACIDADES_BD: CapacidadMatriz[] = [
     consulta: false,
   },
   {
+    nombre: "Cambiar N/E → Factura, anular movimientos y ver Auditoría Inalterable",
+    detalle: "Conversión documental sin alterar stock, anulación contable atómica y bitácora protegida contra borrado.",
+    admin: true,
+    almacenista: false,
+    consulta: false,
+  },
+  {
     nombre: "Aprobar cuentas, cambiar roles y menús de usuarios",
     detalle: "Control total de seguridad desde el panel /usuarios.",
     admin: true,
@@ -251,7 +267,7 @@ export function tieneAccesoModulo(
   modulo: ModuloId
 ): boolean {
   if (rol === "admin") return true;
-  if (modulo === "usuarios") return false;
+  if (modulo === "usuarios" || modulo === "auditoria") return false;
   if (modulo === "importar" && rol === "consulta") return false;
   return modulosEfectivos(rol, modulosPersonalizados).includes(modulo);
 }

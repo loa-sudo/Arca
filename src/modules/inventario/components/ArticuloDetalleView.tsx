@@ -57,9 +57,13 @@ interface MovimientoResumen {
   stock_nuevo: number;
   movimiento: {
     tipo: string;
+    tipo_documento?: string;
+    estado?: string;
     correlativo_profit: string;
+    documento_anterior?: string;
     fecha: string;
     nota: string;
+    motivo_anulacion?: string;
     cliente: { nombre: string } | null;
     usuario: { nombre: string } | null;
   } | null;
@@ -656,10 +660,24 @@ export function ArticuloDetalleView({
                         minute: "2-digit",
                       })
                     : "";
+                  const esAnulado = m.movimiento?.estado === "anulado";
+                  const tipoDoc = m.movimiento?.tipo_documento;
+                  const etiquetaDoc =
+                    tipoDoc === "factura"
+                      ? "Factura"
+                      : tipoDoc === "nota_entrega"
+                      ? "Nota de Entrega"
+                      : tipoDoc === "traslado"
+                      ? "Traslado"
+                      : tipoDoc === "ajuste"
+                      ? "Ajuste"
+                      : null;
                   return (
                     <div
                       key={m.id}
-                      className="py-2.5 flex items-start justify-between gap-3"
+                      className={`py-2.5 flex items-start justify-between gap-3 ${
+                        esAnulado ? "opacity-65" : ""
+                      }`}
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -668,8 +686,22 @@ export function ArticuloDetalleView({
                           >
                             {tipo}
                           </span>
+                          {etiquetaDoc && (
+                            <span className="px-1.5 py-0.5 rounded bg-zinc-100 border border-zinc-200 text-[10px] font-semibold text-zinc-700">
+                              {etiquetaDoc}
+                            </span>
+                          )}
+                          {esAnulado && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold uppercase">
+                              ANULADO
+                            </span>
+                          )}
                           {m.movimiento?.correlativo_profit && (
-                            <span className="font-mono text-[11px] font-semibold text-zinc-800">
+                            <span
+                              className={`font-mono text-[11px] font-semibold text-zinc-800 ${
+                                esAnulado ? "line-through text-zinc-400" : ""
+                              }`}
+                            >
                               #{m.movimiento.correlativo_profit}
                             </span>
                           )}
@@ -677,6 +709,11 @@ export function ArticuloDetalleView({
                             {fechaFmt}
                           </span>
                         </div>
+                        {m.movimiento?.documento_anterior && (
+                          <p className="text-[10px] text-blue-700 font-semibold mt-0.5">
+                            Antes: {m.movimiento.documento_anterior}
+                          </p>
+                        )}
                         <p className="text-[11px] text-zinc-600 mt-1 break-words">
                           {m.movimiento?.cliente?.nombre
                             ? `Cliente: ${m.movimiento.cliente.nombre} · `
@@ -685,11 +722,20 @@ export function ArticuloDetalleView({
                             m.movimiento?.usuario?.nombre ||
                             "—"}
                         </p>
+                        {esAnulado && m.movimiento?.motivo_anulacion && (
+                          <p className="text-[10px] text-red-700 font-semibold mt-0.5">
+                            Motivo anulación: {m.movimiento.motivo_anulacion}
+                          </p>
+                        )}
                       </div>
                       <div className="text-right shrink-0">
                         <p
                           className={`font-bold text-sm tabular-nums ${
-                            m.cantidad > 0 ? "text-emerald-700" : "text-red-700"
+                            esAnulado
+                              ? "line-through text-zinc-400"
+                              : m.cantidad > 0
+                              ? "text-emerald-700"
+                              : "text-red-700"
                           }`}
                         >
                           {m.cantidad > 0 ? `+${m.cantidad}` : m.cantidad}
