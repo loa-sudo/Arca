@@ -60,9 +60,3 @@ Para producción, conecta este repositorio en **Vercel**, configura las variable
 
 ---
 
-## Subir a tu repositorio de GitHub
-
-```bash
-git remote add origin https://github.com/TU_USUARIO/TU_REPOSITORIO.git
-git push -u origin main
-```

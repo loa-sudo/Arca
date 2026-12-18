@@ -131,20 +131,8 @@ El sistema guarda automáticamente una copia local de tu catálogo (artículos, 
 * **Tutorial Inicial según tu Rol:** la primera vez que un usuario inicia sesión se abre automáticamente una guía amigable adaptada a su rol (**Consulta**, **Almacenista** o **Administrador**) con opción de **Saltar tutorial**.
 * **Centro de Ayuda (`/ayuda`):** disponible para todos los usuarios en el botón **Ayuda** de la barra superior. Incluye **Tutorial ABC Paso a Paso** con vistas ilustradas, **Preguntas y Respuestas Frecuentes**, **Informe Simplificado de Seguridad** y **Créditos y Contacto**.
 
----
-
-## 5. Cómo Subir tu Paquete Comercial a GitHub (Guía Rápida)
-
-Cuando quieras subir la carpeta limpia (**Arca**) a tu cuenta de GitHub:
-
-1. Entra a [github.com/new](https://github.com/new), ponle nombre a tu repositorio (por ejemplo `Arca`), déjalo **Privado** si lo vas a vender y **NO marques** ninguna casilla de README o `.gitignore` → pulsa **Create repository**.
-2. GitHub te mostrará un enlace como `https://github.com/kaede-sudo/Arca.git`. Copia ese enlace.
-3. Abre **PowerShell** en la carpeta del proyecto y ejecuta:
-
-```powershell
-cd ruta\a\tu\carpeta\Arca
-git remote add origin https://github.com/kaede-sudo/Arca.git
-git push -u origin main
-```
-
-Si alguna vez te sale `error: remote origin already exists`, ejecuta primero `git remote remove origin` y luego vuelve a correr los últimos 2 comandos.
+### 4.13 Modo Offline Integral, Sonido de Escáner y Cambio de Contraseña por Correo (`/actualizar-clave`)
+* **Modo Offline 100% Operativo al Abrir:** al abrir la aplicación con internet se precarga automáticamente el catálogo completo de artículos (con stock por almacén, precios e IVA), clientes, almacenes, tasa BCV y las vistas de **Búsqueda (`/`)**, **Carrito (`/movimientos`)** y **Presupuestos (`/presupuestos`)**, quedando operativas aunque se corte la conexión.
+* **Confirmación Sonora en Carrito:** al escanear un código QR en modo **Agregar al Carrito**, el sistema emite un *beep* instantáneo (sin requerir internet) para confirmar la lectura sin mirar la pantalla.
+* **Impresión de Etiquetas por Sede Completa:** en `/etiquetas` → **Estantes (QR)** puedes filtrar por **Sede** (`Todas`, `S01`, `S02`) y pulsar **Agregar todos** para imprimir el lote completo de la sucursal sin topes artificiales.
+* **Cambio y Recuperación de Contraseña por Correo:** desde `Iniciar sesión` (*¿Olvidaste o deseas cambiar tu clave?*) o desde el botón **Clave** en la barra superior / menú móvil, solicita un enlace de verificación a tu correo electrónico para establecer una nueva contraseña de forma segura.
