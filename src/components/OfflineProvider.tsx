@@ -14,6 +14,7 @@ import type { AlmacenBasico, ArticuloBusqueda } from "@/modules/inventario/types
 import type { ClienteRow } from "@/modules/clientes/types";
 import { registrarMovimientoCarritoAction } from "@/modules/movimientos/actions";
 import {
+  ESPEJO_OFFLINE_VERSION,
   eliminarMovimientoOffline,
   guardarEspejoOffline,
   listarColaMovimientosOffline,
@@ -48,7 +49,8 @@ interface OfflineContextValue {
 
 const OfflineContext = createContext<OfflineContextValue | null>(null);
 
-const INTERVALO_SYNC_MS = 10 * 60 * 1000; // 10 minutos
+const INTERVALO_SYNC_MS = 3 * 60 * 1000; // 3 minutos
+const RUTAS_CRITICAS_OFFLINE = ["/", "/movimientos", "/presupuestos"] as const;
 
 export function OfflineProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -86,13 +88,18 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
     setSincronizandoEspejo(true);
     try {
       const supabase = createClient();
-      const [artRes, almRes, cliRes] = await Promise.all([
+      const [artRes, ivaRes, almRes, cliRes, cfgRes] = await Promise.all([
         supabase.rpc("buscar_articulos", {
           p_termino: "",
           p_estado: "todos",
-          p_limite: 1000,
+          p_limite: 5000,
           p_orden: "frecuencia",
         }),
+        supabase
+          .from("articulos")
+          .select("id, aplica_iva")
+          .eq("activo", true)
+          .limit(5000),
         supabase
           .from("almacenes")
           .select("id, codigo, nombre, sede")
@@ -103,15 +110,40 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
           .select("id, rif_cedula, nombre, telefono, ciudad, direccion, activo, creado_en")
           .eq("activo", true)
           .order("nombre")
-          .limit(1000),
+          .limit(5000),
+        supabase
+          .from("configuracion_fiscal")
+          .select("tasa_bcv, fecha_lista_precios")
+          .eq("id", 1)
+          .maybeSingle(),
       ]);
 
-      const articulos = (artRes.data ?? []) as unknown as ArticuloBusqueda[];
+      const mapaIva = new Map<string, boolean>(
+        ((ivaRes.data ?? []) as { id: string; aplica_iva: boolean }[]).map((r) => [
+          r.id,
+          Boolean(r.aplica_iva),
+        ])
+      );
+
+      const articulos = ((artRes.data ?? []) as unknown as ArticuloBusqueda[]).map(
+        (a) => ({
+          ...a,
+          aplica_iva: mapaIva.get(a.id) ?? Boolean(a.aplica_iva),
+        })
+      );
       const almacenes = (almRes.data ?? []) as AlmacenBasico[];
       const clientes = (cliRes.data ?? []) as ClienteRow[];
+      const tasaBcv = Number(cfgRes.data?.tasa_bcv) || 0;
+      const fechaListaPrecios = cfgRes.data?.fecha_lista_precios ?? "";
 
       if (articulos.length > 0 || almacenes.length > 0) {
-        await guardarEspejoOffline({ articulos, almacenes, clientes });
+        await guardarEspejoOffline({
+          articulos,
+          almacenes,
+          clientes,
+          tasaBcv,
+          fechaListaPrecios,
+        });
         const meta = await obtenerMetaOffline();
         setUltimoSync(meta.ultimoSyncIso);
         setTotalArticulosCache(meta.totalArticulos);
@@ -243,14 +275,35 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       setTotalArticulosCache(meta.totalArticulos);
       setColaPendiente(cola);
 
-      const sinSyncReciente =
+      const requierePrecargaCompleta =
         !meta.ultimoSyncIso ||
+        (meta.espejoVersion ?? 0) < ESPEJO_OFFLINE_VERSION ||
         Date.now() - new Date(meta.ultimoSyncIso).getTime() > INTERVALO_SYNC_MS ||
         meta.totalArticulos === 0;
 
-      if (sinSyncReciente && navigator.onLine) {
+      if (requierePrecargaCompleta && navigator.onLine) {
         await sincronizarEspejoAhora();
       }
+
+      if (typeof window !== "undefined" && navigator.onLine) {
+        for (const ruta of RUTAS_CRITICAS_OFFLINE) {
+          router.prefetch(ruta);
+        }
+        if (
+          window.sessionStorage.getItem("offline_rutas_precargadas_v2") !== "1"
+        ) {
+          window.sessionStorage.setItem("offline_rutas_precargadas_v2", "1");
+          void Promise.allSettled(
+            RUTAS_CRITICAS_OFFLINE.map((ruta) =>
+              fetch(ruta, {
+                credentials: "same-origin",
+                headers: { "x-offline-warm": "1" },
+              })
+            )
+          );
+        }
+      }
+
       if (cola.length > 0 && navigator.onLine) {
         await sincronizarColaAhora();
       }
@@ -290,7 +343,7 @@ export function OfflineProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("beforeinstallprompt", alAntesInstalar);
       window.removeEventListener("appinstalled", alInstalada);
     };
-  }, [sincronizarEspejoAhora, sincronizarColaAhora]);
+  }, [sincronizarEspejoAhora, sincronizarColaAhora, router]);
 
   return (
     <OfflineContext.Provider

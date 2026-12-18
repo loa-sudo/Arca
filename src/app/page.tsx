@@ -37,7 +37,7 @@ async function InventarioHome() {
       supabase.rpc("buscar_articulos", {
         p_termino: "",
         p_estado: "todos",
-        p_limite: 80,
+        p_limite: 500,
       }),
       supabase
         .from("articulos")

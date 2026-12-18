@@ -1598,6 +1598,7 @@ export function EtiquetasView({
           articulos={articulosEstante}
           almacenes={almacenesEstante}
           articuloPreseleccionadoId={articuloPreseleccionadoId}
+          sedeUsuario={sedeUsuario}
         />
       )}
 

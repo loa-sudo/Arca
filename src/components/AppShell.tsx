@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Search,
   ShoppingCart,
@@ -33,7 +33,10 @@ import {
   ScrollText,
   CircleHelp,
   HardDriveDownload,
+  KeyRound,
 } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { desbloquearAudioEscaneo } from "@/lib/sonido-escaner";
 import type { SesionUsuario } from "@/lib/auth";
 import { tieneAccesoModulo, type ModuloId } from "@/lib/permisos";
 import { etiquetaSedeCorta } from "@/lib/sedes";
@@ -73,8 +76,21 @@ export function AppShell({ sesion, children }: AppShellProps) {
 
 function AppShellInner({ sesion, children }: AppShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const rolTexto = ETIQUETA_ROL[sesion.rol] ?? "Consulta";
   const esEntornoPruebas = process.env.NEXT_PUBLIC_ENTORNO === "pruebas";
+
+  useEffect(() => {
+    const supabase = createClient();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        router.push("/actualizar-clave?verificado=1");
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [router]);
 
   const [escanerAbierto, setEscanerAbierto] = useState(false);
   const [drawerMovilAbierto, setDrawerMovilAbierto] = useState(false);
@@ -279,7 +295,10 @@ function AppShellInner({ sesion, children }: AppShellProps) {
             </button>
             <button
               type="button"
-              onClick={() => setEscanerAbierto(true)}
+              onClick={() => {
+                desbloquearAudioEscaneo();
+                setEscanerAbierto(true);
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#E00010] text-white text-xs font-bold shadow-xs cursor-pointer"
             >
               <QrCode className="w-4 h-4" />
@@ -300,7 +319,10 @@ function AppShellInner({ sesion, children }: AppShellProps) {
           <div className="hidden md:flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setEscanerAbierto(true)}
+              onClick={() => {
+                desbloquearAudioEscaneo();
+                setEscanerAbierto(true);
+              }}
               title="Escanear código QR de estante (cámara o pistola lectora)"
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-[#E00010] text-white text-xs font-bold transition cursor-pointer"
             >
@@ -385,6 +407,15 @@ function AppShellInner({ sesion, children }: AppShellProps) {
                 {etiquetaSedeCorta(sesion.sedeAsignada)}
               </span>
             </div>
+
+            <Link
+              href="/actualizar-clave"
+              title={`Cambiar contraseña con verificación por correo (${sesion.email})`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-zinc-200 bg-white text-xs font-semibold text-zinc-700 hover:border-[#E00010] hover:text-[#E00010] transition"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-[#E00010]" />
+              <span className="hidden xl:inline">Clave</span>
+            </Link>
 
             <form action="/auth/signout" method="post">
               <button
@@ -701,6 +732,15 @@ function AppShellInner({ sesion, children }: AppShellProps) {
                 <span>Ayuda ABC, Seguridad y Tutorial</span>
               </Link>
 
+              <Link
+                href="/actualizar-clave"
+                onClick={() => setDrawerMovilAbierto(false)}
+                className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-zinc-800 hover:bg-zinc-100"
+              >
+                <KeyRound className="w-4 h-4 shrink-0 text-[#E00010]" />
+                <span>Cambiar contraseña (verificación por correo)</span>
+              </Link>
+
               {sesion.esAdmin && (
                 <>
                   <Link
@@ -732,7 +772,16 @@ function AppShellInner({ sesion, children }: AppShellProps) {
             </div>
 
             <div className="p-3 border-t border-zinc-200 bg-zinc-50">
-              <form action="/auth/signout" method="post">
+              <Link
+              href="/actualizar-clave"
+              title={`Cambiar contraseña con verificación por correo (${sesion.email})`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-zinc-200 bg-white text-xs font-semibold text-zinc-700 hover:border-[#E00010] hover:text-[#E00010] transition"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-[#E00010]" />
+              <span className="hidden xl:inline">Clave</span>
+            </Link>
+
+            <form action="/auth/signout" method="post">
                 <button
                   type="submit"
                   className="w-full py-2.5 px-4 rounded-xl border border-zinc-300 bg-white text-xs font-bold text-zinc-700 hover:text-[#E00010] hover:border-[#E00010] flex items-center justify-center gap-2 cursor-pointer"

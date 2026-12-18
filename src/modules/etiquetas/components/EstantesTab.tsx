@@ -20,6 +20,12 @@ import {
 } from "lucide-react";
 import type { AlmacenBasico } from "@/modules/inventario/types";
 import {
+  SEDES_INFO,
+  sedeDesdeCodigoAlmacen,
+  type CodigoSede,
+  type SedeAsignada,
+} from "@/lib/sedes";
+import {
   extraerLetraUbicacion,
   type ModoContenidoQr,
 } from "@/lib/qr-articulo";
@@ -36,13 +42,20 @@ export interface ArticuloEstanteCatalogo {
   id: string;
   codigo_base: string;
   descripcion: string;
-  ubicaciones: { almacen_id: string; almacen_codigo: string; ubicacion: string }[];
+  ubicaciones: {
+    almacen_id: string;
+    almacen_codigo: string;
+    almacen_sede?: string | null;
+    ubicacion: string;
+    cantidad?: number;
+  }[];
 }
 
 interface EstantesTabProps {
   articulos: ArticuloEstanteCatalogo[];
   almacenes: AlmacenBasico[];
   articuloPreseleccionadoId?: string | null;
+  sedeUsuario?: SedeAsignada;
 }
 
 const URL_PRODUCCION_SUGERIDA = process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://tu-dominio.vercel.app";
@@ -51,9 +64,16 @@ export function EstantesTab({
   articulos,
   almacenes,
   articuloPreseleccionadoId,
+  sedeUsuario,
 }: EstantesTabProps) {
+  const listaSedes = useMemo(() => Object.values(SEDES_INFO), []);
   const [busqueda, setBusqueda] = useState("");
-  const [almacenId, setAlmacenId] = useState<string>(almacenes[0]?.id ?? "todos");
+  const [filtroSede, setFiltroSede] = useState<"TODAS" | CodigoSede>(() =>
+    sedeUsuario && sedeUsuario !== "TODAS" ? sedeUsuario : "TODAS"
+  );
+  const [almacenId, setAlmacenId] = useState<string>("todos");
+  const [soloConStockOUbicacion, setSoloConStockOUbicacion] =
+    useState<boolean>(false);
   const [filtroPasillo, setFiltroPasillo] = useState<string>("todos");
 
   const [cola, setCola] = useState<ItemCalcomaniaEstante[]>(() => {
@@ -99,37 +119,77 @@ export function EstantesTab({
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const lastBlobUrlRef = useRef<string | null>(null);
 
+  const almacenesVisibles = useMemo(() => {
+    if (filtroSede === "TODAS") return almacenes;
+    return almacenes.filter(
+      (a) => (a.sede ?? sedeDesdeCodigoAlmacen(a.codigo)) === filtroSede
+    );
+  }, [almacenes, filtroSede]);
+
+  const idsAlmacenesSede = useMemo(
+    () => new Set(almacenesVisibles.map((a) => a.id)),
+    [almacenesVisibles]
+  );
+
   // Extraer prefijos de pasillo/estante existentes (ej. P1, P2, P3...)
   const pasillosDisponibles = useMemo(() => {
     const set = new Set<string>();
     for (const a of articulos) {
       for (const u of a.ubicaciones) {
         if (almacenId !== "todos" && u.almacen_id !== almacenId) continue;
+        if (
+          almacenId === "todos" &&
+          filtroSede !== "TODAS" &&
+          !idsAlmacenesSede.has(u.almacen_id)
+        ) {
+          continue;
+        }
         const limpio = u.ubicacion.trim().toUpperCase();
         if (!limpio) continue;
         const pref = limpio.split(/[\s\-_/]+/)[0];
         if (pref && pref.length <= 5) set.add(pref);
       }
     }
-    return Array.from(set).sort().slice(0, 14);
-  }, [articulos, almacenId]);
+    return Array.from(set).sort().slice(0, 18);
+  }, [articulos, almacenId, filtroSede, idsAlmacenesSede]);
 
   const articulosConUbicacionFiltrada = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return articulos
       .map((a) => {
+        const ubicacionesEnAmbito =
+          almacenId !== "todos"
+            ? a.ubicaciones.filter((u) => u.almacen_id === almacenId)
+            : filtroSede !== "TODAS"
+            ? a.ubicaciones.filter((u) => idsAlmacenesSede.has(u.almacen_id))
+            : a.ubicaciones;
+
         const ubiElegida =
-          almacenId === "todos"
-            ? a.ubicaciones.find((u) => u.ubicacion.trim()) ?? a.ubicaciones[0]
-            : a.ubicaciones.find((u) => u.almacen_id === almacenId);
+          ubicacionesEnAmbito.find((u) => u.ubicacion.trim()) ??
+          ubicacionesEnAmbito.find((u) => (u.cantidad ?? 0) > 0) ??
+          ubicacionesEnAmbito[0];
+
         const ubicacionStr = ubiElegida?.ubicacion?.trim() ?? "";
+        const stockEnAmbito = ubicacionesEnAmbito.reduce(
+          (sum, u) => sum + Number(u.cantidad ?? 0),
+          0
+        );
+        const tienePresenciaEnAmbito =
+          ubicacionStr.length > 0 || stockEnAmbito !== 0;
+
         return {
           ...a,
           ubicacionStr,
+          almacenCodigoElegido: ubiElegida?.almacen_codigo ?? "",
+          stockEnAmbito,
+          tienePresenciaEnAmbito,
           letraSugerida: extraerLetraUbicacion(ubicacionStr),
         };
       })
       .filter((a) => {
+        if (soloConStockOUbicacion && !a.tienePresenciaEnAmbito) {
+          return false;
+        }
         if (filtroPasillo !== "todos") {
           if (!a.ubicacionStr.toUpperCase().startsWith(filtroPasillo)) return false;
         }
@@ -140,7 +200,15 @@ export function EstantesTab({
           a.ubicacionStr.toLowerCase().includes(q)
         );
       });
-  }, [articulos, almacenId, filtroPasillo, busqueda]);
+  }, [
+    articulos,
+    almacenId,
+    filtroSede,
+    idsAlmacenesSede,
+    soloConStockOUbicacion,
+    filtroPasillo,
+    busqueda,
+  ]);
 
   const itemPreview: ItemCalcomaniaEstante = useMemo(() => {
     const encontrado =
@@ -270,7 +338,7 @@ export function EstantesTab({
   }
 
   function agregarFiltradosLote() {
-    const candidatos = articulosConUbicacionFiltrada.slice(0, 60);
+    const candidatos = articulosConUbicacionFiltrada;
     setCola((prev) => {
       const existentes = new Set(prev.map((p) => p.articuloId));
       const nuevos: ItemCalcomaniaEstante[] = [];
@@ -348,10 +416,10 @@ export function EstantesTab({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <p className="text-xs font-bold text-zinc-800 uppercase tracking-wide">
-                1 · Seleccionar artículos del estante
+                1 · Seleccionar artículos del estante ({articulosConUbicacionFiltrada.length} disponible{articulosConUbicacionFiltrada.length === 1 ? "" : "s"})
               </p>
               <p className="text-[11px] text-zinc-500">
-                Filtra por almacén, pasillo o código para imprimir calcomanías individuales o por estante completo.
+                Filtra por sede, almacén o pasillo para imprimir calcomanías individuales o sacar todas las de una sede completa.
               </p>
             </div>
             {articulosConUbicacionFiltrada.length > 0 && (
@@ -362,11 +430,61 @@ export function EstantesTab({
               >
                 <Layers className="w-3.5 h-3.5" />
                 <span>
-                  Agregar filtrados (
-                  {Math.min(60, articulosConUbicacionFiltrada.length)})
+                  Agregar todos ({articulosConUbicacionFiltrada.length})
                 </span>
               </button>
             )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-zinc-500">
+                Sede:
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setFiltroSede("TODAS");
+                  setAlmacenId("todos");
+                  setFiltroPasillo("todos");
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
+                  filtroSede === "TODAS"
+                    ? "bg-[#E00010] text-white border-[#E00010]"
+                    : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                }`}
+              >
+                Todas las sedes
+              </button>
+              {listaSedes.map((s) => (
+                <button
+                  key={s.codigo}
+                  type="button"
+                  onClick={() => {
+                    setFiltroSede(s.codigo);
+                    setAlmacenId("todos");
+                    setFiltroPasillo("todos");
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
+                    filtroSede === s.codigo
+                      ? "bg-[#E00010] text-white border-[#E00010]"
+                      : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                  }`}
+                >
+                  {s.nombre} ({s.codigo})
+                </button>
+              ))}
+            </div>
+
+            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={soloConStockOUbicacion}
+                onChange={(e) => setSoloConStockOUbicacion(e.target.checked)}
+                className="accent-[#E00010]"
+              />
+              <span>Solo con stock o ubicación en sede</span>
+            </label>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -376,7 +494,7 @@ export function EstantesTab({
                 type="search"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar código (MOT061), descripción o ubicación…"
+                placeholder="Buscar código, descripción o ubicación…"
                 className="w-full pl-9 pr-3 py-2 text-xs bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:border-[#E00010] focus:bg-white"
               />
             </div>
@@ -389,8 +507,12 @@ export function EstantesTab({
               }}
               className="px-3 py-2 text-xs font-semibold bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:border-[#E00010]"
             >
-              <option value="todos">Todos los almacenes</option>
-              {almacenes.map((a) => (
+              <option value="todos">
+                {filtroSede === "TODAS"
+                  ? "Todos los almacenes"
+                  : `Todos los almacenes (${filtroSede})`}
+              </option>
+              {almacenesVisibles.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.codigo} — {a.nombre}
                 </option>
@@ -431,9 +553,9 @@ export function EstantesTab({
             </div>
           )}
 
-          {/* Lista de resultados */}
-          <div className="border border-zinc-200 rounded-xl max-h-60 overflow-y-auto divide-y divide-zinc-100">
-            {articulosConUbicacionFiltrada.slice(0, 40).map((art) => {
+          {/* Lista completa de resultados sin tope artificial */}
+          <div className="border border-zinc-200 rounded-xl max-h-72 overflow-y-auto divide-y divide-zinc-100">
+            {articulosConUbicacionFiltrada.map((art) => {
               const enCola = enColaIds.has(art.id);
               return (
                 <div
@@ -445,6 +567,11 @@ export function EstantesTab({
                       <span className="font-mono text-xs font-extrabold text-zinc-900">
                         {art.codigo_base}
                       </span>
+                      {art.almacenCodigoElegido && (
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 text-[10px] font-bold">
+                          {art.almacenCodigoElegido}
+                        </span>
+                      )}
                       {art.ubicacionStr ? (
                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">
                           <MapPin className="w-2.5 h-2.5" />

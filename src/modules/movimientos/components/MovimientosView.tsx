@@ -37,6 +37,7 @@ import {
   ajustarStockLocalOffline,
   buscarArticulosOffline,
   encolarMovimientoOffline,
+  obtenerClientesOffline,
 } from "@/lib/offline-db";
 import type { RolUsuario } from "@/lib/permisos";
 import {
@@ -218,6 +219,20 @@ export function MovimientosView({
 
   // Clientes en memoria + creación rápida inline
   const [clientes, setClientes] = useState<ClienteRow[]>(clientesIniciales);
+
+  useEffect(() => {
+    let cancelado = false;
+    const t = setTimeout(async () => {
+      const cliOff = await obtenerClientesOffline();
+      if (!cancelado && cliOff.length > clientesIniciales.length) {
+        setClientes(cliOff);
+      }
+    }, 50);
+    return () => {
+      cancelado = true;
+      clearTimeout(t);
+    };
+  }, [clientesIniciales.length]);
   const [mostrarClienteRapido, setMostrarClienteRapido] = useState(false);
   const [nuevoCliNombre, setNuevoCliNombre] = useState("");
   const [nuevoCliRif, setNuevoCliRif] = useState("");

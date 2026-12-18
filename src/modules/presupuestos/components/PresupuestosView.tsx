@@ -22,6 +22,11 @@ import {
 } from "lucide-react";
 import { EMPRESA } from "@/lib/empresa";
 import { createClient } from "@/lib/supabase/client";
+import {
+  buscarArticulosOffline,
+  obtenerClientesOffline,
+  obtenerMetaOffline,
+} from "@/lib/offline-db";
 import type { ArticuloBusqueda } from "@/modules/inventario/types";
 import {
   calcularTotales,
@@ -61,6 +66,29 @@ interface PresupuestosViewProps {
 
 const CONDICIONES_DEFECTO =
   "Precios sujetos a cambio sin previo aviso. Disponibilidad sujeta a venta previa.";
+const STORAGE_PRESUPUESTOS_LOCALES = "presupuestos_locales_offline_v1";
+
+function leerPresupuestosLocales(): Record<string, DatosPresupuesto> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(STORAGE_PRESUPUESTOS_LOCALES);
+    return raw ? (JSON.parse(raw) as Record<string, DatosPresupuesto>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function escribirPresupuestosLocales(mapa: Record<string, DatosPresupuesto>) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      STORAGE_PRESUPUESTOS_LOCALES,
+      JSON.stringify(mapa)
+    );
+  } catch {
+    // Ignorar cuota llena
+  }
+}
 
 function fechaHoyTexto(): string {
   return new Date().toLocaleDateString("es-VE", {
@@ -108,6 +136,8 @@ export function PresupuestosView({
   );
   const [historial, setHistorial] =
     useState<PresupuestoResumenLista[]>(historialInicial);
+  const [clientesDisponibles, setClientesDisponibles] =
+    useState<ClienteBasicoPresupuesto[]>(clientesCatalogo);
   const [verHistorial, setVerHistorial] = useState(false);
 
   // Buscador de artículos
@@ -125,6 +155,62 @@ export function PresupuestosView({
   const totales = calcularTotales(presupuesto);
 
   useEffect(() => {
+    let cancelado = false;
+    async function hidratarOffline() {
+      const [cliOff, metaOff] = await Promise.all([
+        obtenerClientesOffline(),
+        obtenerMetaOffline(),
+      ]);
+      if (cancelado) return;
+
+      if (cliOff.length > clientesCatalogo.length) {
+        setClientesDisponibles(
+          cliOff.map((c) => ({
+            id: c.id,
+            rif_cedula: c.rif_cedula,
+            nombre: c.nombre,
+            telefono: c.telefono,
+          }))
+        );
+      }
+
+      if (!(tasaBcvInicial > 0) && (metaOff.tasaBcv ?? 0) > 0) {
+        setPresupuesto((prev) =>
+          prev.tasa_cambio > 0
+            ? prev
+            : { ...prev, tasa_cambio: Number(metaOff.tasaBcv) || 0 }
+        );
+      }
+
+      const locales = Object.values(leerPresupuestosLocales());
+      if (locales.length > 0) {
+        setHistorial((prev) => {
+          const ids = new Set(prev.map((x) => x.id));
+          const extras: PresupuestoResumenLista[] = locales
+            .filter((d) => d.id && !ids.has(d.id))
+            .map((d) => ({
+              id: d.id!,
+              numero: `${d.numero} (Local)`,
+              cliente_nombre: d.cliente_nombre || "Cliente general",
+              moneda: d.moneda,
+              total: calcularTotales(d).total,
+              creado_en: new Date().toISOString(),
+              usuario_id: usuarioId,
+            }));
+          return extras.length > 0 ? [...extras, ...prev] : prev;
+        });
+      }
+    }
+    const t = setTimeout(() => {
+      void hidratarOffline();
+    }, 50);
+    return () => {
+      cancelado = true;
+      clearTimeout(t);
+    };
+  }, [clientesCatalogo.length, tasaBcvInicial, usuarioId]);
+
+  useEffect(() => {
     const q = busqueda.trim();
     if (!q) {
       return;
@@ -134,12 +220,39 @@ export function PresupuestosView({
     const timer = setTimeout(async () => {
       setBuscando(true);
       try {
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          const off = await buscarArticulosOffline({
+            termino: q,
+            estado: "todos",
+            limite: 18,
+          });
+          if (!cancelado) {
+            setResultados(off);
+            setMostrarResultados(true);
+          }
+          return;
+        }
+
         const supabase = createClient();
-        const { data } = await supabase.rpc("buscar_articulos", {
+        const { data, error: rpcErr } = await supabase.rpc("buscar_articulos", {
           p_termino: q,
           p_estado: "todos",
-          p_limite: 12,
+          p_limite: 15,
         });
+
+        if (rpcErr) {
+          const off = await buscarArticulosOffline({
+            termino: q,
+            estado: "todos",
+            limite: 18,
+          });
+          if (!cancelado) {
+            setResultados(off);
+            setMostrarResultados(true);
+          }
+          return;
+        }
+
         const rows = (data ?? []) as unknown as ArticuloBusqueda[];
         if (rows.length > 0 && !cancelado) {
           const { data: ivaRows } = await supabase
@@ -153,11 +266,21 @@ export function PresupuestosView({
             (ivaRows ?? []).map((x) => [x.id, Boolean(x.aplica_iva)])
           );
           for (const r of rows) {
-            r.aplica_iva = mapaIva.get(r.id) ?? false;
+            r.aplica_iva = mapaIva.get(r.id) ?? Boolean(r.aplica_iva);
           }
         }
         if (!cancelado) {
           setResultados(rows);
+          setMostrarResultados(true);
+        }
+      } catch {
+        const off = await buscarArticulosOffline({
+          termino: q,
+          estado: "todos",
+          limite: 18,
+        });
+        if (!cancelado) {
+          setResultados(off);
           setMostrarResultados(true);
         }
       } finally {
@@ -234,17 +357,66 @@ export function PresupuestosView({
     setGuardando(true);
     setError(null);
     setAviso(null);
+
+    const guardarCopiaLocalOffline = () => {
+      if (!presupuesto.items.length) {
+        setError("Agrega al menos un artículo al presupuesto antes de guardarlo.");
+        return;
+      }
+      const idLocal =
+        presupuesto.id && presupuesto.id.startsWith("local-")
+          ? presupuesto.id
+          : `local-${Date.now()}`;
+      const copia: DatosPresupuesto = { ...presupuesto, id: idLocal };
+      const mapa = leerPresupuestosLocales();
+      mapa[idLocal] = copia;
+      escribirPresupuestosLocales(mapa);
+      setPresupuesto(copia);
+      setHistorial((prev) => {
+        const entrada: PresupuestoResumenLista = {
+          id: idLocal,
+          numero: `${presupuesto.numero.trim().toUpperCase()} (Local)`,
+          cliente_nombre: presupuesto.cliente_nombre.trim() || "Cliente general",
+          moneda: presupuesto.moneda,
+          total: totales.total,
+          creado_en: new Date().toISOString(),
+          usuario_id: usuarioId,
+        };
+        return [entrada, ...prev.filter((p) => p.id !== idLocal)];
+      });
+      setAviso(
+        `Sin conexión: presupuesto ${presupuesto.numero} guardado localmente en este equipo. Puedes exportarlo en Imagen, PDF o Excel.`
+      );
+    };
+
     try {
-      const res = await guardarPresupuestoAction(presupuesto);
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        guardarCopiaLocalOffline();
+        return;
+      }
+      const payloadEnvio: DatosPresupuesto =
+        presupuesto.id && presupuesto.id.startsWith("local-")
+          ? { ...presupuesto, id: null }
+          : presupuesto;
+      const idLocalPrevio =
+        presupuesto.id && presupuesto.id.startsWith("local-")
+          ? presupuesto.id
+          : null;
+
+      const res = await guardarPresupuestoAction(payloadEnvio);
       if (res.error) {
         setError(res.error);
         return;
+      }
+      if (idLocalPrevio) {
+        const mapa = leerPresupuestosLocales();
+        delete mapa[idLocalPrevio];
+        escribirPresupuestosLocales(mapa);
       }
       const idGuardado = res.id ?? presupuesto.id;
       setPresupuesto((prev) => ({ ...prev, id: idGuardado }));
       setAviso(`Presupuesto ${presupuesto.numero} guardado en tu historial.`);
 
-      // Refrescar lista en memoria
       setHistorial((prev) => {
         const entrada: PresupuestoResumenLista = {
           id: idGuardado!,
@@ -255,9 +427,14 @@ export function PresupuestosView({
           creado_en: new Date().toISOString(),
           usuario_id: usuarioId,
         };
-        return [entrada, ...prev.filter((p) => p.id !== idGuardado)];
+        return [
+          entrada,
+          ...prev.filter((p) => p.id !== idGuardado && p.id !== idLocalPrevio),
+        ];
       });
       router.refresh();
+    } catch {
+      guardarCopiaLocalOffline();
     } finally {
       setGuardando(false);
     }
@@ -266,6 +443,29 @@ export function PresupuestosView({
   async function manejarAbrir(id: string, duplicar = false) {
     setError(null);
     setAviso(null);
+    if (id.startsWith("local-")) {
+      const mapa = leerPresupuestosLocales();
+      const local = mapa[id];
+      if (!local) {
+        setError("No se encontró el borrador local en este dispositivo.");
+        return;
+      }
+      if (duplicar) {
+        setPresupuesto({
+          ...local,
+          id: null,
+          numero: generarNumeroPresupuesto(),
+          fecha: fechaHoyTexto(),
+        });
+        setAviso("Presupuesto local duplicado con un nuevo número.");
+      } else {
+        setPresupuesto(local);
+        setAviso(`Presupuesto local ${local.numero} cargado.`);
+      }
+      setVerHistorial(false);
+      return;
+    }
+
     const res = await cargarPresupuestoAction(id);
     if (res.error || !res.datos) {
       setError(res.error || "No se pudo cargar el presupuesto.");
@@ -288,6 +488,17 @@ export function PresupuestosView({
 
   async function manejarEliminarGuardado(id: string, numero: string) {
     if (!window.confirm(`¿Eliminar el presupuesto ${numero} del historial?`)) {
+      return;
+    }
+    if (id.startsWith("local-")) {
+      const mapa = leerPresupuestosLocales();
+      delete mapa[id];
+      escribirPresupuestosLocales(mapa);
+      setHistorial((prev) => prev.filter((p) => p.id !== id));
+      if (presupuesto.id === id) {
+        setPresupuesto(crearPresupuestoVacio(tasaBcvInicial));
+      }
+      setAviso(`Presupuesto local ${numero} eliminado.`);
       return;
     }
     const res = await eliminarPresupuestoAction(id);
@@ -753,7 +964,7 @@ export function PresupuestosView({
               2 · Datos del cliente y condiciones
             </h2>
 
-            {clientesCatalogo.length > 0 && (
+            {clientesDisponibles.length > 0 && (
               <div>
                 <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
                   Elegir de tu catálogo de clientes (autocompleta datos)
@@ -762,7 +973,7 @@ export function PresupuestosView({
                   value={presupuesto.cliente_id ?? ""}
                   onChange={(e) => {
                     const id = e.target.value;
-                    const c = clientesCatalogo.find((x) => x.id === id);
+                    const c = clientesDisponibles.find((x) => x.id === id);
                     if (c) {
                       setPresupuesto((p) => ({
                         ...p,
@@ -778,7 +989,7 @@ export function PresupuestosView({
                   className="w-full px-3 py-2 text-xs bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:border-[#E00010]"
                 >
                   <option value="">— Escribir cliente manualmente —</option>
-                  {clientesCatalogo.map((c) => (
+                  {clientesDisponibles.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.nombre}
                       {c.rif_cedula ? ` (${c.rif_cedula})` : ""}

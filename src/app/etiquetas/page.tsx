@@ -52,13 +52,13 @@ async function EtiquetasContent({
       .from("etiquetas_envio")
       .select("*")
       .order("creado_en", { ascending: false })
-      .limit(250),
+      .limit(2000),
     supabase
       .from("clientes")
       .select("*")
       .eq("activo", true)
       .order("nombre", { ascending: true })
-      .limit(500),
+      .limit(5000),
     supabase
       .from("almacenes")
       .select("id, codigo, nombre, sede")
@@ -69,8 +69,11 @@ async function EtiquetasContent({
       .select("id, codigo_base, descripcion")
       .eq("activo", true)
       .order("codigo_base", { ascending: true })
-      .limit(1000),
-    supabase.from("stock_almacen").select("articulo_id, almacen_id, ubicacion"),
+      .limit(5000),
+    supabase
+      .from("stock_almacen")
+      .select("articulo_id, almacen_id, ubicacion, cantidad")
+      .limit(20000),
   ]);
 
   const remitentes = (remRes.data ?? []) as unknown as PerfilRemitenteRow[];
@@ -78,17 +81,28 @@ async function EtiquetasContent({
   const clientes = (cliRes.data ?? []) as unknown as ClienteRow[];
   const almacenesEstante = (almRes.data ?? []) as AlmacenBasico[];
 
-  const mapaAlmCodigo = new Map(almacenesEstante.map((a) => [a.id, a.codigo]));
+  const mapaAlmInfo = new Map(
+    almacenesEstante.map((a) => [a.id, { codigo: a.codigo, sede: a.sede ?? null }])
+  );
   const ubicacionesPorArt = new Map<
     string,
-    { almacen_id: string; almacen_codigo: string; ubicacion: string }[]
+    {
+      almacen_id: string;
+      almacen_codigo: string;
+      almacen_sede: string | null;
+      ubicacion: string;
+      cantidad: number;
+    }[]
   >();
   for (const s of stockRes.data ?? []) {
     const arr = ubicacionesPorArt.get(s.articulo_id) ?? [];
+    const info = mapaAlmInfo.get(s.almacen_id);
     arr.push({
       almacen_id: s.almacen_id,
-      almacen_codigo: mapaAlmCodigo.get(s.almacen_id) ?? "",
+      almacen_codigo: info?.codigo ?? "",
+      almacen_sede: info?.sede ?? null,
       ubicacion: s.ubicacion ?? "",
+      cantidad: Number((s as { cantidad?: number }).cantidad ?? 0),
     });
     ubicacionesPorArt.set(s.articulo_id, arr);
   }

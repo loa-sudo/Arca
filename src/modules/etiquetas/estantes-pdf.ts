@@ -351,6 +351,9 @@ export async function generarPdfEstantes(
     totalPaginas = Math.max(1, expandidos.length);
 
     for (let i = 0; i < expandidos.length; i++) {
+      if (i > 0 && i % 40 === 0) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
       if (i > 0) doc.addPage([fmt.anchoMm, fmt.altoMm], "landscape");
       await drawCalcomaniaMm(doc, 0, 0, fmt.anchoMm, fmt.altoMm, expandidos[i], {
         tieneAirstrike,
@@ -383,6 +386,9 @@ export async function generarPdfEstantes(
     totalPaginas = Math.max(1, Math.ceil(expandidos.length / perPage));
 
     for (let i = 0; i < expandidos.length; i++) {
+      if (i > 0 && i % 40 === 0) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
       if (i > 0 && i % perPage === 0) {
         doc.addPage("a4", "portrait");
       }

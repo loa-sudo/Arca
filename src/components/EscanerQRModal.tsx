@@ -21,6 +21,10 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { buscarArticuloOfflinePorQr } from "@/lib/offline-db";
 import { parsearQrArticulo } from "@/lib/qr-articulo";
+import {
+  desbloquearAudioEscaneo,
+  reproducirBeepEscaneo,
+} from "@/lib/sonido-escaner";
 import type { ArticuloBusqueda } from "@/modules/inventario/types";
 
 export interface ArticuloEscaneadoCarrito {
@@ -158,6 +162,7 @@ export function EscanerQRModal({
             navigator.vibrate(80);
           }
           if (accionPostEscaneo === "carrito" && puedeOperar && onArticuloParaCarrito) {
+            reproducirBeepEscaneo();
             onArticuloParaCarrito({
               id: artOff.id,
               codigo_base: artOff.codigo_base,
@@ -232,6 +237,7 @@ export function EscanerQRModal({
 
         // Ejecutar acción elegida
         if (accionPostEscaneo === "carrito" && puedeOperar) {
+          reproducirBeepEscaneo();
           if (onArticuloParaCarrito) {
             const { data: stocks } = await supabase
               .from("stock_almacen")
@@ -284,6 +290,7 @@ export function EscanerQRModal({
         });
         if (artOff) {
           if (accionPostEscaneo === "carrito" && puedeOperar && onArticuloParaCarrito) {
+            reproducirBeepEscaneo();
             onArticuloParaCarrito({
               id: artOff.id,
               codigo_base: artOff.codigo_base,
@@ -410,6 +417,7 @@ export function EscanerQRModal({
       return;
     }
     const timer = setTimeout(() => {
+      desbloquearAudioEscaneo();
       void iniciarCamaraEnVivo();
     }, 60);
 

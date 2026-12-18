@@ -1,21 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { Lock, Mail, User, ArrowRight, Loader2 } from "lucide-react";
+import { Lock, Mail, User, ArrowRight, Loader2, KeyRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { EMPRESA } from "@/lib/empresa";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [modo, setModo] = useState<"login" | "registro">("login");
+  const [modo, setModo] = useState<"login" | "registro" | "recuperar">("login");
   const [nombre, setNombre] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        router.push("/actualizar-clave?verificado=1");
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [router]);
 
   async function manejarEnvio(e: React.FormEvent) {
     e.preventDefault();
@@ -24,6 +36,24 @@ export default function LoginPage() {
     setMensaje(null);
 
     const supabase = createClient();
+
+    if (modo === "recuperar") {
+      const redirectTo = `${window.location.origin}/auth/callback?next=/actualizar-clave`;
+      const { error: err } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        { redirectTo }
+      );
+      if (err) {
+        setError(err.message);
+        setCargando(false);
+        return;
+      }
+      setMensaje(
+        `Enviamos un correo de verificación a ${email.trim()}. Abre el enlace recibido (revisa también Spam) para crear tu nueva contraseña.`
+      );
+      setCargando(false);
+      return;
+    }
 
     if (modo === "login") {
       const { error: err } = await supabase.auth.signInWithPassword({
@@ -156,23 +186,47 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-zinc-700 mb-1">
-              Contraseña
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Mínimo 6 caracteres"
-                className="w-full pl-9 pr-3 py-2.5 text-sm bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:border-[#E00010] focus:bg-white"
-              />
+          {modo !== "recuperar" ? (
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-semibold text-zinc-700">
+                  Contraseña
+                </label>
+                {modo === "login" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModo("recuperar");
+                      setError(null);
+                      setMensaje(null);
+                    }}
+                    className="text-[11px] font-semibold text-[#E00010] hover:underline cursor-pointer"
+                  >
+                    ¿Olvidaste o deseas cambiar tu clave?
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Mínimo 6 caracteres"
+                  className="w-full pl-9 pr-3 py-2.5 text-sm bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:border-[#E00010] focus:bg-white"
+                />
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-600 flex items-start gap-2">
+              <KeyRound className="w-4 h-4 text-[#E00010] shrink-0 mt-0.5" />
+              <span>
+                Te enviaremos un enlace de verificación a tu correo electrónico para que elijas tu nueva contraseña de forma segura.
+              </span>
+            </div>
+          )}
 
           {error && (
             <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
@@ -195,11 +249,29 @@ export default function LoginPage() {
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
               <>
-                {modo === "login" ? "Entrar al sistema" : "Registrar usuario"}
+                {modo === "login"
+                  ? "Entrar al sistema"
+                  : modo === "registro"
+                  ? "Registrar usuario"
+                  : "Enviar verificación por correo"}
                 <ArrowRight className="w-4 h-4" />
               </>
             )}
           </button>
+
+          {modo === "recuperar" && (
+            <button
+              type="button"
+              onClick={() => {
+                setModo("login");
+                setError(null);
+                setMensaje(null);
+              }}
+              className="w-full py-2 text-xs font-semibold text-zinc-600 hover:text-zinc-900 cursor-pointer"
+            >
+              ← Volver a iniciar sesión
+            </button>
+          )}
         </form>
 
         <p className="mt-5 text-[11px] text-center text-zinc-500">

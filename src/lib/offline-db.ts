@@ -39,11 +39,16 @@ export interface MovimientoOfflinePendiente {
   ultimoError?: string;
 }
 
+export const ESPEJO_OFFLINE_VERSION = 2;
+
 export interface MetaOffline {
   clave: "info";
   ultimoSyncIso: string | null;
   totalArticulos: number;
   totalClientes: number;
+  tasaBcv?: number;
+  fechaListaPrecios?: string;
+  espejoVersion?: number;
 }
 
 function soporteIndexedDb(): boolean {
@@ -112,6 +117,8 @@ export async function guardarEspejoOffline(datos: {
   articulos: ArticuloBusqueda[];
   clientes: ClienteRow[];
   almacenes: AlmacenBasico[];
+  tasaBcv?: number;
+  fechaListaPrecios?: string;
 }): Promise<void> {
   const db = await abrirDb();
   if (!db) return;
@@ -140,6 +147,9 @@ export async function guardarEspejoOffline(datos: {
         ultimoSyncIso: new Date().toISOString(),
         totalArticulos: datos.articulos.length,
         totalClientes: datos.clientes.length,
+        tasaBcv: Number(datos.tasaBcv) || 0,
+        fechaListaPrecios: datos.fechaListaPrecios ?? "",
+        espejoVersion: ESPEJO_OFFLINE_VERSION,
       };
       tx.objectStore("meta").put(meta);
 
@@ -189,6 +199,51 @@ function estadoParaStock(cantidad: number, minimo: number): EstadoStock {
   return "ok";
 }
 
+function bigramas(palabra: string): string[] {
+  const res: string[] = [];
+  for (let i = 0; i < palabra.length - 1; i++) {
+    res.push(palabra.slice(i, i + 2));
+  }
+  return res;
+}
+
+function similitudDicePalabra(a: string, b: string): number {
+  if (a === b) return 1;
+  if (a.length < 2 || b.length < 2) return 0;
+  const bgA = bigramas(a);
+  const bgB = bigramas(b);
+  const usados = new Array<boolean>(bgB.length).fill(false);
+  let interseccion = 0;
+  for (const x of bgA) {
+    for (let j = 0; j < bgB.length; j++) {
+      if (!usados[j] && bgB[j] === x) {
+        usados[j] = true;
+        interseccion++;
+        break;
+      }
+    }
+  }
+  return (2 * interseccion) / (bgA.length + bgB.length);
+}
+
+function coincidePalabraDifusa(token: string, palabrasDoc: string[]): boolean {
+  if (/[0-9]/.test(token) || token.length < 4) return false;
+  for (const p of palabrasDoc) {
+    if (p.length < 3) continue;
+    if (similitudDicePalabra(token, p) >= 0.55) return true;
+  }
+  return false;
+}
+
+interface PuntajeBusquedaOffline {
+  art: ArticuloBusqueda;
+  esCodigoExacto: number;
+  tokensCoincidentes: number;
+  tokensNumExactos: number;
+  tokensExactos: number;
+  tokensBordeOCodigo: number;
+}
+
 export async function buscarArticulosOffline(params: {
   termino?: string;
   almacenId?: string;
@@ -205,12 +260,12 @@ export async function buscarArticulosOffline(params: {
 
   const todos = await txGetAll<ArticuloBusqueda>(db, "articulos");
   const q = normalizar(params.termino);
+  const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
   const almId = params.almacenId && params.almacenId !== "todos" ? params.almacenId : null;
   const estadoFiltro = params.estado ?? "todos";
   const cat = normalizar(params.categoria);
 
-  // Recalcular stock/ubicación según el almacén elegido
-  let lista = todos.map((a) => {
+  const recalculados = todos.map((a) => {
     if (!almId || !Array.isArray(a.almacenes)) return a;
     const match = a.almacenes.find((s) => s.almacen_id === almId);
     const cant = Number(match?.cantidad ?? 0);
@@ -224,59 +279,130 @@ export async function buscarArticulosOffline(params: {
     };
   });
 
-  // Filtros
-  lista = lista.filter((a) => {
+  const puntuados: PuntajeBusquedaOffline[] = [];
+
+  for (const a of recalculados) {
     const activo = a.activo !== false;
     if (estadoFiltro === "archivados") {
-      if (activo) return false;
+      if (activo) continue;
     } else if (!activo) {
-      return false;
+      continue;
     }
 
-    if (estadoFiltro === "con_stock" && a.stock_visible <= 0) return false;
-    if (estadoFiltro === "bajo" && a.estado_stock !== "bajo") return false;
-    if (estadoFiltro === "agotado" && a.stock_visible !== 0) return false;
-    if (estadoFiltro === "negativo" && a.stock_visible >= 0) return false;
+    if (estadoFiltro === "con_stock" && a.stock_visible <= 0) continue;
+    if (estadoFiltro === "bajo" && a.estado_stock !== "bajo") continue;
+    if (estadoFiltro === "agotado" && a.stock_visible !== 0) continue;
+    if (estadoFiltro === "negativo" && a.stock_visible >= 0) continue;
 
+    const codNorm = normalizar(a.codigo_base);
     if (cat) {
-      const cod = normalizar(a.codigo_base);
       const desc = normalizar(a.descripcion);
       const alt = normalizar(a.nombres_alternos);
-      if (!cod.includes(cat) && !desc.includes(cat) && !alt.includes(cat)) {
-        return false;
+      if (!codNorm.includes(cat) && !desc.includes(cat) && !alt.includes(cat)) {
+        continue;
       }
     }
 
     const frec = Number(a.frecuencia_salidas ?? 0);
-    if (params.rotacion === "con_salidas" && frec <= 0) return false;
-    if (params.rotacion === "alta" && frec < 3) return false;
-    if (params.rotacion === "estancado" && frec > 0) return false;
+    if (params.rotacion === "con_salidas" && frec <= 0) continue;
+    if (params.rotacion === "alta" && frec < 3) continue;
+    if ((params.rotacion === "estancado" || params.rotacion === "sin_salidas") && frec > 0) {
+      continue;
+    }
 
-    if (params.foto === "con_foto" && !a.imagen_url) return false;
-    if (params.foto === "sin_foto" && !!a.imagen_url) return false;
+    if (params.foto === "con_foto" && !a.imagen_url) continue;
+    if (params.foto === "sin_foto" && !!a.imagen_url) continue;
 
-    if (params.precio === "con_precio" && !(Number(a.precio_ref) > 0)) return false;
-    if (params.precio === "sin_precio" && Number(a.precio_ref) > 0) return false;
+    if (params.precio === "con_precio" && !(Number(a.precio_ref) > 0)) continue;
+    if (params.precio === "sin_precio" && Number(a.precio_ref) > 0) continue;
 
-    if (!q) return true;
+    if (!q) {
+      puntuados.push({
+        art: a,
+        esCodigoExacto: 0,
+        tokensCoincidentes: 0,
+        tokensNumExactos: 0,
+        tokensExactos: 0,
+        tokensBordeOCodigo: 0,
+      });
+      continue;
+    }
 
     const texto = normalizar(
       `${a.codigo_base} ${a.descripcion} ${a.nombres_alternos} ${a.caracteristicas} ${a.observaciones} ${a.ubicacion_visible}`
     );
-    const tokens = q.split(/\s+/).filter(Boolean);
-    return tokens.every((t) => texto.includes(t));
-  });
+    const palabrasDoc = texto.split(/[^a-z0-9]+/).filter(Boolean);
 
-  // Ordenamiento
-  const ord = params.orden ?? "frecuencia";
-  lista.sort((a, b) => {
-    // Si hay búsqueda, coincidencia exacta de código siempre #1
-    if (q) {
-      const aExact = normalizar(a.codigo_base) === q ? 1 : 0;
-      const bExact = normalizar(b.codigo_base) === q ? 1 : 0;
-      if (aExact !== bExact) return bExact - aExact;
+    let tokensCoincidentes = 0;
+    let tokensExactos = 0;
+    let tokensNumExactos = 0;
+    let tokensBordeOCodigo = 0;
+
+    for (const tk of tokens) {
+      const esExacto = texto.includes(tk);
+      if (esExacto) {
+        tokensCoincidentes++;
+        tokensExactos++;
+        if (/[0-9]/.test(tk)) tokensNumExactos++;
+        if (
+          codNorm === tk ||
+          codNorm.startsWith(tk) ||
+          codNorm.endsWith(tk) ||
+          `${texto} `.includes(`${tk} `) ||
+          texto.includes(`${tk})`) ||
+          texto.includes(`${tk}-`) ||
+          texto.includes(`${tk}/`) ||
+          texto.includes(`${tk},`)
+        ) {
+          tokensBordeOCodigo++;
+        }
+      } else if (coincidePalabraDifusa(tk, palabrasDoc)) {
+        tokensCoincidentes++;
+      }
     }
 
+    const coincideTodo = tokensCoincidentes === tokens.length;
+    const coincideParcialRelevante =
+      tokens.length >= 2 &&
+      tokensCoincidentes >= tokens.length - 1 &&
+      (tokensNumExactos > 0 || tokensExactos >= 1);
+
+    if (!coincideTodo && !coincideParcialRelevante && !codNorm.includes(q)) {
+      continue;
+    }
+
+    puntuados.push({
+      art: a,
+      esCodigoExacto: codNorm === q ? 1 : 0,
+      tokensCoincidentes,
+      tokensNumExactos,
+      tokensExactos,
+      tokensBordeOCodigo,
+    });
+  }
+
+  const ord = params.orden ?? "frecuencia";
+  puntuados.sort((x, y) => {
+    if (q) {
+      if (x.esCodigoExacto !== y.esCodigoExacto) {
+        return y.esCodigoExacto - x.esCodigoExacto;
+      }
+      if (x.tokensCoincidentes !== y.tokensCoincidentes) {
+        return y.tokensCoincidentes - x.tokensCoincidentes;
+      }
+      if (x.tokensNumExactos !== y.tokensNumExactos) {
+        return y.tokensNumExactos - x.tokensNumExactos;
+      }
+      if (x.tokensExactos !== y.tokensExactos) {
+        return y.tokensExactos - x.tokensExactos;
+      }
+      if (x.tokensBordeOCodigo !== y.tokensBordeOCodigo) {
+        return y.tokensBordeOCodigo - x.tokensBordeOCodigo;
+      }
+    }
+
+    const a = x.art;
+    const b = y.art;
     switch (ord) {
       case "volumen":
         return Number(b.unidades_salidas ?? 0) - Number(a.unidades_salidas ?? 0);
@@ -294,12 +420,15 @@ export async function buscarArticulosOffline(params: {
         const diffFrec =
           Number(b.frecuencia_salidas ?? 0) - Number(a.frecuencia_salidas ?? 0);
         if (diffFrec !== 0) return diffFrec;
-        return Number(b.unidades_salidas ?? 0) - Number(a.unidades_salidas ?? 0);
+        const diffVol =
+          Number(b.unidades_salidas ?? 0) - Number(a.unidades_salidas ?? 0);
+        if (diffVol !== 0) return diffVol;
+        return a.codigo_base.localeCompare(b.codigo_base);
       }
     }
   });
 
-  return lista.slice(0, params.limite ?? 150);
+  return puntuados.slice(0, params.limite ?? 500).map((p) => p.art);
 }
 
 export async function buscarArticuloOfflinePorQr(params: {

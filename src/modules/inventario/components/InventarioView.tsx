@@ -30,6 +30,7 @@ import { createClient } from "@/lib/supabase/client";
 import { buscarArticulosOffline } from "@/lib/offline-db";
 import { agruparAlmacenesPorSede } from "@/lib/sedes";
 import { ArticuloImagen } from "@/components/ArticuloImagen";
+import { useOffline } from "@/components/OfflineProvider";
 import { NuevoArticuloModal } from "./NuevoArticuloModal";
 import {
   cambiarEstadoArticulosAction,
@@ -113,6 +114,7 @@ export function InventarioView({
   esAdmin,
 }: InventarioViewProps) {
   const router = useRouter();
+  const { enLinea, totalArticulosCache } = useOffline();
   const [termino, setTermino] = useState("");
   const [almacenId, setAlmacenId] = useState<string>("todos");
   const [estado, setEstado] = useState<string>("todos");
@@ -179,7 +181,7 @@ export function InventarioView({
           rotacion: params.rot,
           foto: params.fot,
           precio: params.pre,
-          limite: 150,
+          limite: 500,
         });
         setArticulos(resOffline);
         setSeleccionados(new Set());
@@ -200,7 +202,7 @@ export function InventarioView({
           p_termino: params.q,
           p_almacen_id: params.alm === "todos" ? undefined : params.alm,
           p_estado: params.est,
-          p_limite: 150,
+          p_limite: 500,
           p_orden: params.ord,
           p_categoria: params.cat,
           p_rotacion: params.rot,
@@ -238,7 +240,24 @@ export function InventarioView({
       filtroFoto === "todos" &&
       filtroPrecio === "todos" &&
       recargaKey === 0;
-    if (esEstadoInicial) return;
+    if (esEstadoInicial) {
+      if (!enLinea && totalArticulosCache > articulosIniciales.length) {
+        const timerOff = setTimeout(() => {
+          void ejecutarBusqueda({
+            q: "",
+            alm: "todos",
+            est: "todos",
+            ord: "frecuencia",
+            cat: "",
+            rot: "todos",
+            fot: "todos",
+            pre: "todos",
+          });
+        }, 40);
+        return () => clearTimeout(timerOff);
+      }
+      return;
+    }
 
     const timer = setTimeout(() => {
       void ejecutarBusqueda({
@@ -264,6 +283,9 @@ export function InventarioView({
     filtroFoto,
     filtroPrecio,
     recargaKey,
+    enLinea,
+    totalArticulosCache,
+    articulosIniciales.length,
     ejecutarBusqueda,
   ]);
 

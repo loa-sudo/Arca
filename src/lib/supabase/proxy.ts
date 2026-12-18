@@ -37,8 +37,25 @@ export async function updateSession(request: NextRequest) {
   const user = data?.claims;
 
   const ruta = request.nextUrl.pathname;
+  const params = request.nextUrl.searchParams;
+
+  if (
+    ruta === "/" &&
+    (params.has("code") ||
+      (params.has("token_hash") && params.get("type") === "recovery") ||
+      params.get("error_code") === "otp_expired")
+  ) {
+    const callbackUrl = request.nextUrl.clone();
+    callbackUrl.pathname = "/auth/callback";
+    if (!callbackUrl.searchParams.has("next")) {
+      callbackUrl.searchParams.set("next", "/actualizar-clave");
+    }
+    return NextResponse.redirect(callbackUrl);
+  }
+
   const esPublica =
     ruta === "/login" ||
+    ruta === "/actualizar-clave" ||
     ruta.startsWith("/auth") ||
     ruta === "/manifest.webmanifest" ||
     ruta === "/offline" ||
