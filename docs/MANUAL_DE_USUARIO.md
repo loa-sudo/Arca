@@ -127,18 +127,4 @@ El sistema guarda automáticamente una copia local de tu catálogo (artículos, 
 
 ---
 
-## 5. Cómo Subir tu Paquete Comercial a GitHub (Guía Rápida)
 
-Cuando quieras subir la carpeta limpia (`Arca`) a tu cuenta de GitHub:
-
-1. Entra a [github.com/new](https://github.com/new), ponle un nombre a tu repositorio (por ejemplo `sistema-inventario-saas`), déjalo **Privado** si lo vas a vender y **NO marques** ninguna casilla de README o `.gitignore` → pulsa **Create repository**.
-2. GitHub te mostrará un enlace como `https://github.com/kaede-sudo/Arca.git`. Copia ese enlace.
-3. Abre **PowerShell** y ejecuta estas 3 líneas (pegando **tu enlace real**, sin comillas ni placeholders):
-
-```powershell
-cd ruta\a\tu\carpeta\Arca
-git remote add origin https://github.com/kaede-sudo/Arca.git
-git push -u origin main
-```
-
-Si alguna vez te sale `error: remote origin already exists`, ejecuta primero `git remote remove origin` y luego vuelve a correr los últimos 2 comandos.
