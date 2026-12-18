@@ -368,9 +368,9 @@ begin
       new.correlativo,
       'Solicitud ' || new.correlativo || ' (' || new.tipo || ') pasó de ' || old.estado || ' a ' || new.estado
         || case when trim(coalesce(new.correlativo_profit, '')) <> '' then ' · Profit #' || trim(new.correlativo_profit) else '' end,
-      coalesce(new.nota_resolucion, new.motivo, ''),
+      coalesce(new.motivo, ''),
       jsonb_build_object('estado', old.estado, 'correlativo_profit', old.correlativo_profit),
-      jsonb_build_object('estado', new.estado, 'correlativo_profit', new.correlativo_profit, 'nota_resolucion', new.nota_resolucion)
+      jsonb_build_object('estado', new.estado, 'correlativo_profit', new.correlativo_profit)
     );
   end if;
   return new;
@@ -395,15 +395,14 @@ declare
 begin
   if old.rol is not distinct from new.rol
      and old.activo is not distinct from new.activo
-     and old.aprobado is not distinct from new.aprobado
      and old.sede_asignada is not distinct from new.sede_asignada
      and old.modulos_permitidos is not distinct from new.modulos_permitidos then
     return new;
   end if;
 
-  if old.aprobado = false and new.aprobado = true then
+  if old.activo = false and new.activo = true then
     v_accion := 'aprobar_usuario';
-    v_resumen := 'Aprobó la cuenta de ' || coalesce(new.nombre, new.email) || ' como ' || new.rol;
+    v_resumen := 'Aprobó/activó la cuenta de ' || coalesce(new.nombre, new.email) || ' como ' || new.rol;
   elsif old.activo = true and new.activo = false then
     v_accion := 'suspender_usuario';
     v_resumen := 'Suspendió el acceso de ' || coalesce(new.nombre, new.email);
@@ -425,14 +424,12 @@ begin
     jsonb_build_object(
       'rol', old.rol,
       'activo', old.activo,
-      'aprobado', old.aprobado,
       'sede_asignada', old.sede_asignada,
       'modulos_permitidos', old.modulos_permitidos
     ),
     jsonb_build_object(
       'rol', new.rol,
       'activo', new.activo,
-      'aprobado', new.aprobado,
       'sede_asignada', new.sede_asignada,
       'modulos_permitidos', new.modulos_permitidos
     )

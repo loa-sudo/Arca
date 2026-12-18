@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -31,14 +31,26 @@ import {
   CheckCircle2,
   CloudUpload,
   ScrollText,
+  CircleHelp,
+  HardDriveDownload,
 } from "lucide-react";
 import type { SesionUsuario } from "@/lib/auth";
 import { tieneAccesoModulo, type ModuloId } from "@/lib/permisos";
 import { etiquetaSedeCorta } from "@/lib/sedes";
+import { OnboardingTutorialModal } from "@/modules/ayuda/components/OnboardingTutorialModal";
 import { EscanerQRModal } from "./EscanerQRModal";
 import { OfflineProvider, useOffline } from "./OfflineProvider";
 import { useTheme } from "./ThemeProvider";
 import { EMPRESA } from "@/lib/empresa";
+
+const SUB_NOOP = () => () => {};
+let clienteAppAhoraMs = 0;
+function obtenerAppAhoraMs(): number {
+  if (!clienteAppAhoraMs && typeof window !== "undefined") {
+    clienteAppAhoraMs = Date.now();
+  }
+  return clienteAppAhoraMs;
+}
 
 const ETIQUETA_ROL: Record<string, string> = {
   admin: "Administrador",
@@ -67,6 +79,47 @@ function AppShellInner({ sesion, children }: AppShellProps) {
   const [escanerAbierto, setEscanerAbierto] = useState(false);
   const [drawerMovilAbierto, setDrawerMovilAbierto] = useState(false);
   const [modalIosAbierto, setModalIosAbierto] = useState(false);
+  const [avisoRespaldoCerrado, setAvisoRespaldoCerrado] = useState(false);
+
+  const ahoraAppMs = useSyncExternalStore(
+    SUB_NOOP,
+    obtenerAppAhoraMs,
+    () => 0
+  );
+
+  const infoRecordatorioRespaldo = useMemo(() => {
+    if (!sesion.esAdmin || !ahoraAppMs || avisoRespaldoCerrado) {
+      return null;
+    }
+    if (
+      typeof window !== "undefined" &&
+      window.sessionStorage.getItem("aviso_respaldo_oculto") === "1"
+    ) {
+      return null;
+    }
+    if (!sesion.ultimoRespaldoEn) {
+      return {
+        texto:
+          "Aún no has descargado un respaldo completo del sistema. Te recomendamos generar una copia JSON (SHA-256) y Excel en Importar → Respaldos.",
+      };
+    }
+    const dias = Math.floor(
+      (ahoraAppMs - new Date(sesion.ultimoRespaldoEn).getTime()) / 86_400_000
+    );
+    if (dias >= 7) {
+      return {
+        texto: `Han pasado ${dias} días desde tu último respaldo completo. Conviene descargar una copia actualizada en Importar → Respaldos.`,
+      };
+    }
+    return null;
+  }, [sesion.esAdmin, sesion.ultimoRespaldoEn, ahoraAppMs, avisoRespaldoCerrado]);
+
+  function ocultarAvisoRespaldo() {
+    if (typeof window !== "undefined") {
+      window.sessionStorage.setItem("aviso_respaldo_oculto", "1");
+    }
+    setAvisoRespaldoCerrado(true);
+  }
 
   const { mode, cycleMode } = useTheme();
   const {
@@ -103,6 +156,7 @@ function AppShellInner({ sesion, children }: AppShellProps) {
   const enConciliacion = pathname.startsWith("/conciliacion");
   const enUsuarios = pathname.startsWith("/usuarios");
   const enAuditoria = pathname.startsWith("/auditoria");
+  const enAyuda = pathname.startsWith("/ayuda");
 
   const navDesktop = [
     {
@@ -278,6 +332,19 @@ function AppShellInner({ sesion, children }: AppShellProps) {
               <span className="hidden lg:inline">{etiquetaTema}</span>
             </button>
 
+            <Link
+              href="/ayuda"
+              title="Centro de Ayuda ABC, Preguntas Frecuentes y Seguridad"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-semibold transition ${
+                enAyuda
+                  ? "border-[#E00010] bg-red-50 text-[#E00010]"
+                  : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400 hover:bg-zinc-50"
+              }`}
+            >
+              <CircleHelp className="w-4 h-4 text-[#E00010]" />
+              <span className="hidden lg:inline">Ayuda</span>
+            </Link>
+
             {sesion.esAdmin && (
               <>
                 <Link
@@ -355,9 +422,36 @@ function AppShellInner({ sesion, children }: AppShellProps) {
         </div>
       </header>
 
-      {/* Banners dinámicos de Modo Offline y Sincronización */}
-      {(!enLinea || colaPendiente.length > 0 || ultimoAvisoSync) && (
+      {/* Banners dinámicos de Modo Offline, Sincronización y Recordatorio de Respaldo */}
+      {(!enLinea ||
+        colaPendiente.length > 0 ||
+        ultimoAvisoSync ||
+        infoRecordatorioRespaldo) && (
         <div className="max-w-7xl w-full mx-auto px-3 sm:px-5 pt-3 space-y-2">
+          {infoRecordatorioRespaldo && !enImportar && (
+            <div className="p-3 rounded-xl bg-amber-50/90 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-2 font-medium">
+                <HardDriveDownload className="w-4 h-4 text-amber-700 shrink-0" />
+                {infoRecordatorioRespaldo.texto}
+              </span>
+              <div className="flex items-center gap-2 ml-auto">
+                <Link
+                  href="/inventario/importar#respaldos"
+                  className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-[#E00010] text-white text-[11px] font-bold transition"
+                >
+                  Ir a respaldar
+                </Link>
+                <button
+                  type="button"
+                  onClick={ocultarAvisoRespaldo}
+                  aria-label="Cerrar recordatorio por hoy"
+                  className="p-1 text-amber-700 hover:text-amber-950 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
           {!enLinea && (
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 font-semibold">
@@ -594,6 +688,19 @@ function AppShellInner({ sesion, children }: AppShellProps) {
                 </Link>
               )}
 
+              <Link
+                href="/ayuda"
+                onClick={() => setDrawerMovilAbierto(false)}
+                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
+                  enAyuda
+                    ? "bg-[#E00010] text-white"
+                    : "text-zinc-800 hover:bg-zinc-100"
+                }`}
+              >
+                <CircleHelp className="w-4 h-4 shrink-0 text-[#E00010]" />
+                <span>Ayuda ABC, Seguridad y Tutorial</span>
+              </Link>
+
               {sesion.esAdmin && (
                 <>
                   <Link
@@ -676,6 +783,9 @@ function AppShellInner({ sesion, children }: AppShellProps) {
         onCerrar={() => setEscanerAbierto(false)}
         puedeOperar={sesion.puedeOperar}
       />
+
+      {/* Tutorial guiado por rol en primer acceso */}
+      <OnboardingTutorialModal sesion={sesion} />
     </div>
   );
 }

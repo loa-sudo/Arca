@@ -125,15 +125,21 @@ El sistema guarda automáticamente una copia local de tu catálogo (artículos, 
 * **Anular un movimiento sin borrar historial:** despliega el movimiento activo y pulsa **Anular movimiento**. Verás el resumen exacto del stock a revertir y, si existe una guía de envío asociada, recibirás una advertencia destacada. Al confirmar con motivo obligatorio, el registro queda marcado como **ANULADO**, el stock vuelve automáticamente a su almacén y el movimiento deja de sumarse en las estadísticas de ventas. *(Para devoluciones parciales de 1 solo artículo de un pedido, registra una Entrada/Ajuste normal).*
 * **Bitácora de Auditoría Inalterable (`/auditoria`):** accesible solo para Administradores desde el botón **Auditoría** en la cabecera. Registra automáticamente cada movimiento, conversión documental, anulación, cambio de precio/IVA, edición/archivado de artículos, aprobación de solicitudes y cambios de roles/usuarios. Ningún usuario —ni siquiera un Administrador— puede editar o borrar estos registros. Incluye filtros avanzados, comparador visual **Estado Anterior vs. Estado Nuevo** y exportación a **Excel** y **PDF**.
 
+### 4.12 Respaldos Integrales, Fotos ZIP y Centro de Ayuda ABC (`/inventario/importar` y `/ayuda`)
+* **Respaldos Integrales (Solo Administrador):** en `/inventario/importar` → sección **Portabilidad y Respaldos Integrales**, exporta todo el sistema o secciones puntuales en **Paquete JSON con huella SHA-256** (garantía criptográfica de integridad) o **Libro Excel Multi-Hoja (`.xlsx`)**, además del botón **Descargar Fotos (`.zip`)** para bajar las imágenes del catálogo nombradas por código. El sistema avisa discretamente si pasan más de **7 días** sin respaldo completo.
+* **Restauración por Fusión Segura:** carga un respaldo `.json` o `.xlsx` para integrar datos faltantes o actualizar registros sin borrar historial ni alterar la Auditoría Inalterable.
+* **Tutorial Inicial según tu Rol:** la primera vez que un usuario inicia sesión se abre automáticamente una guía amigable adaptada a su rol (**Consulta**, **Almacenista** o **Administrador**) con opción de **Saltar tutorial**.
+* **Centro de Ayuda (`/ayuda`):** disponible para todos los usuarios en el botón **Ayuda** de la barra superior. Incluye **Tutorial ABC Paso a Paso** con vistas ilustradas, **Preguntas y Respuestas Frecuentes**, **Informe Simplificado de Seguridad** y **Créditos y Contacto**.
+
 ---
 
 ## 5. Cómo Subir tu Paquete Comercial a GitHub (Guía Rápida)
 
-Cuando quieras subir la carpeta limpia (`Arca`) a tu cuenta de GitHub:
+Cuando quieras subir la carpeta limpia (**Arca**) a tu cuenta de GitHub:
 
-1. Entra a [github.com/new](https://github.com/new), ponle un nombre a tu repositorio (por ejemplo `sistema-inventario-saas`), déjalo **Privado** si lo vas a vender y **NO marques** ninguna casilla de README o `.gitignore` → pulsa **Create repository**.
+1. Entra a [github.com/new](https://github.com/new), ponle nombre a tu repositorio (por ejemplo `Arca`), déjalo **Privado** si lo vas a vender y **NO marques** ninguna casilla de README o `.gitignore` → pulsa **Create repository**.
 2. GitHub te mostrará un enlace como `https://github.com/kaede-sudo/Arca.git`. Copia ese enlace.
-3. Abre **PowerShell** y ejecuta estas 3 líneas (pegando **tu enlace real**, sin comillas ni placeholders):
+3. Abre **PowerShell** en la carpeta del proyecto y ejecuta:
 
 ```powershell
 cd ruta\a\tu\carpeta\Arca

@@ -18,6 +18,8 @@ export interface SesionUsuario {
   puedeOperar: boolean;
   esAdmin: boolean;
   modulosPermitidos: string[] | null;
+  tutorialCompletado: boolean;
+  ultimoRespaldoEn: string | null;
 }
 
 export async function obtenerSesionActual(): Promise<SesionUsuario> {
@@ -32,7 +34,9 @@ export async function obtenerSesionActual(): Promise<SesionUsuario> {
 
   const { data: perfil } = await supabase
     .from("perfiles")
-    .select("nombre, rol, activo, modulos_permitidos, sede_asignada")
+    .select(
+      "nombre, rol, activo, modulos_permitidos, sede_asignada, tutorial_completado"
+    )
     .eq("id", userId)
     .single();
 
@@ -49,6 +53,16 @@ export async function obtenerSesionActual(): Promise<SesionUsuario> {
       ? sedeRaw
       : "TODAS";
 
+  let ultimoRespaldoEn: string | null = null;
+  if (rol === "admin") {
+    const { data: cfg } = await supabase
+      .from("configuracion_fiscal")
+      .select("ultimo_respaldo_en")
+      .eq("id", 1)
+      .maybeSingle();
+    ultimoRespaldoEn = cfg?.ultimo_respaldo_en ?? null;
+  }
+
   return {
     id: userId,
     email: typeof claims?.email === "string" ? claims.email : "",
@@ -60,6 +74,8 @@ export async function obtenerSesionActual(): Promise<SesionUsuario> {
     modulosPermitidos: Array.isArray(perfil.modulos_permitidos)
       ? perfil.modulos_permitidos
       : null,
+    tutorialCompletado: Boolean(perfil.tutorial_completado),
+    ultimoRespaldoEn,
   };
 }
 

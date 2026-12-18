@@ -1,7 +1,7 @@
 # Informe Técnico, Arquitectura y Seguridad del Sistema
 
 > [!NOTE]
-> Este documento describe la arquitectura real, tecnologías, modelo de datos, controles de seguridad y especificaciones técnicas del **Ecosistema de Inventario, Despachos, Presupuestos y Etiquetas** (edición White-Label **Arca**, compatible con instalación Web, PWA y empaquetado Android APK vía TWA).
+> Este documento describe la arquitectura real, tecnologías, modelo de datos, controles de seguridad y especificaciones técnicas del **Ecosistema de Inventario, Despachos, Presupuestos, Auditoría y Respaldos** (**Arca**, compatible con instalación Web, PWA y empaquetado Android APK vía TWA).
 
 ---
 
@@ -259,6 +259,7 @@ flowchart LR
 | `/etiquetas` | Operativa | Generador de guías de envío (`4×6` / A4 / espejo) + calcomanías QR de estante |
 | `/usuarios` | Admin | Aprobación de cuentas, roles, permisos modulares y gestor de Sedes/Almacenes |
 | `/auditoria` | Admin | Bitácora de Auditoría Inalterable (solo lectura), filtros avanzados, visor Antes/Después y exportación Excel/PDF |
+| `/ayuda` | Protegida (Todos) | Centro de Ayuda ABC paso a paso con vistas ilustradas, Preguntas Frecuentes, Informe Simplificado de Seguridad y Créditos/Contacto |
 | `/login` | Pública | Inicio de sesión y registro de cuenta |
 | `/pendiente` | Semi-pública | Sala de espera para cuentas pendientes de aprobación o suspendidas |
 | `/offline` | Pública | Pantalla de respaldo offline en Service Worker |
@@ -270,7 +271,13 @@ flowchart LR
 
 ### 5.2 Funciones RPC y Lógica Fiscal Clave
 
-- **RPCs PostgreSQL**: `buscar_articulos`, `registrar_movimiento_carrito`, `registrar_movimiento_carrito_v2`, `cambiar_documento_movimiento`, `anular_movimiento_admin`, `aprobar_y_aplicar_solicitud`, `obtener_estadisticas_inventario`, `obtener_conteo_semanal`, `crear_etiqueta_envio`, `actualizar_precios_lote`, `importar_catalogo_lote`, `importar_libro_historico`.
+- **RPCs PostgreSQL**: `buscar_articulos`, `registrar_movimiento_carrito`, `registrar_movimiento_carrito_v2`, `cambiar_documento_movimiento`, `anular_movimiento_admin`, `aprobar_y_aplicar_solicitud`, `obtener_estadisticas_inventario`, `obtener_conteo_semanal`, `crear_etiqueta_envio`, `actualizar_precios_lote`, `importar_catalogo_lote`, `importar_libro_historico`, `marcar_tutorial_usuario`, `registrar_evento_respaldo`, `restaurar_respaldo_integral`.
+- **Portabilidad, Respaldos Integrales y Tutorial por Rol (Fase 12)**:
+  - Exportación selectiva por secciones o del sistema completo en **JSON con huella criptográfica `SHA-256`** (`ARCA_BACKUP_V1`, paginación automática de 1000 en 1000 filas) y en **Excel multi-hoja (`.xlsx`)** con hoja `Resumen_Integridad`.
+  - Descarga opcional en **`.zip`** (empaquetador PKZIP puro CRC-32 sin dependencias externas en `src/lib/zip-builder.ts`) con todas las fotografías del catálogo nombradas por `codigo_base` + `manifest_fotos.json`.
+  - Restauración por **Fusión Segura (`upsert`)** vía RPC transaccional `restaurar_respaldo_integral` en orden topológico de claves foráneas y bloques de 250 registros sin borrar historial ni violar `auditoria_eventos`.
+  - Recordatorio discreto automático al Administrador cuando superan **7 días** sin descargar un respaldo completo (`configuracion_fiscal.ultimo_respaldo_en`).
+  - Modal de **Tutorial Interactivo de Primera Vez por Rol** (`perfiles.tutorial_completado`) con botón de omisión inmediata y repetible en cualquier momento desde `/ayuda`.
 - **Control Documental, Anulación Contable y Auditoría Inalterable (Fase 11)**:
   - `public.movimientos` incorpora `tipo_documento` (`factura`, `nota_entrega`, `traslado`, `ajuste`, `otro`), `estado` (`activo`, `anulado`), `documento_anterior`, `anulado_por`, `anulado_en` y `motivo_anulacion`, sin política RLS directa de `UPDATE`.
   - `cambiar_documento_movimiento` (solo Admin, `SECURITY DEFINER`, revocada para `PUBLIC`/`anon`) permite convertir `Nota de Entrega → Factura` o corregir correlativos exigiendo motivo obligatorio, sin alterar el stock y preservando la referencia anterior.
@@ -290,4 +297,5 @@ Toda la marca corporativa está centralizada en `src/lib/empresa.ts` y controlad
 - `NEXT_PUBLIC_EMPRESA_NOMBRE`: Nombre corto mostrado en barra superior, títulos y reportes.
 - `NEXT_PUBLIC_EMPRESA_NOMBRE_LEGAL`: Razón social usada en encabezados legales, etiquetas y planillas.
 - `NEXT_PUBLIC_EMPRESA_RIF`, `NEXT_PUBLIC_EMPRESA_TELEFONO`, `NEXT_PUBLIC_EMPRESA_DIRECCION`, `NEXT_PUBLIC_EMPRESA_WEB`, `NEXT_PUBLIC_EMPRESA_COLOR`.
+- `NEXT_PUBLIC_AUTOR_NOMBRE`, `NEXT_PUBLIC_AUTOR_ROL`, `NEXT_PUBLIC_AUTOR_CONTACTO`: Personalizan la ficha de créditos y soporte dentro de `/ayuda`.
 - Reemplazando `public/logo.png`, `public/icon-192.png` y `public/icon-512.png`, el sistema queda completamente rebrandeado sin tocar lógica ni base de datos.

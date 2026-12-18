@@ -6,6 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { ImportadorExcelView } from "@/modules/inventario/components/ImportadorExcelView";
 import { GoogleSheetsCard } from "@/modules/sheets/components/GoogleSheetsCard";
 import { obtenerConfigGoogleSheets } from "@/modules/sheets/google-api";
+import { RespaldoPortabilidadCard } from "@/modules/respaldos/components/RespaldoPortabilidadCard";
 
 export default function ImportarPage() {
   return (
@@ -31,17 +32,32 @@ async function ImportarLoader() {
   }
 
   const supabase = await createClient();
-  const { data: almacenes } = await supabase
-    .from("almacenes")
-    .select("id, codigo, nombre")
-    .eq("activo", true)
-    .order("codigo");
+  const [{ data: almacenes }, { data: configFiscal }] = await Promise.all([
+    supabase
+      .from("almacenes")
+      .select("id, codigo, nombre")
+      .eq("activo", true)
+      .order("codigo"),
+    sesion.esAdmin
+      ? supabase
+          .from("configuracion_fiscal")
+          .select("ultimo_respaldo_en, ultimo_respaldo_por")
+          .eq("id", 1)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
 
   const sheetsConfigurado = Boolean(obtenerConfigGoogleSheets());
 
   return (
     <AppShell sesion={sesion}>
       <div className="space-y-5">
+        {sesion.esAdmin && (
+          <RespaldoPortabilidadCard
+            ultimoRespaldoEn={configFiscal?.ultimo_respaldo_en ?? null}
+            ultimoRespaldoPor={configFiscal?.ultimo_respaldo_por ?? ""}
+          />
+        )}
         <ImportadorExcelView almacenes={almacenes ?? []} />
         <GoogleSheetsCard configurado={sheetsConfigurado} />
       </div>

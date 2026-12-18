@@ -16,6 +16,7 @@ Plataforma web + PWA instalable (y empaquetable en `.apk` Android mediante TWA) 
 7. **Etiquetas de Envío y Calcomanías QR de Estante**: Generador en pantalla + impresión térmica (`4×6` / espejo A4) + escáner QR móvil integrado.
 8. **Multi-Sede y Seguridad RLS**: Sedes configurables (`S01` / `S02`), aprobación de usuarios nuevos, permisos por módulo, modo oscuro y modo offline con cola de sincronización (`IndexedDB` + Service Worker).
 9. **Control Documental (`N/E → Factura`), Anulación Contable y Auditoría Inalterable**: Conversión documental sin alterar stock, anulación atómica con reversión de inventario y bitácora protegida contra `UPDATE`/`DELETE` a nivel de PostgreSQL (`/auditoria`).
+10. **Portabilidad, Respaldos SHA-256, Centro de Ayuda ABC y Tutorial Guiado por Rol**: Exportación/fusión segura por secciones o sistema completo en `.json` (`SHA-256`) y Excel multi-hoja + `.zip` de fotografías, recordatorio automático cada 7 días, Centro de Ayuda `/ayuda` (ABC paso a paso, FAQ, informe simplificado de seguridad y créditos) y recorrido de bienvenida adaptado por rol.
 
 ---
 

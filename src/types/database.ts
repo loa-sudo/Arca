@@ -246,6 +246,8 @@ export type Database = {
           fecha_lista_precios: string
           id: number
           tasa_bcv: number
+          ultimo_respaldo_en: string | null
+          ultimo_respaldo_por: string
         }
         ComputedFields: never
         Insert: {
@@ -253,12 +255,16 @@ export type Database = {
           fecha_lista_precios?: string
           id?: number
           tasa_bcv?: number
+          ultimo_respaldo_en?: string | null
+          ultimo_respaldo_por?: string
         }
         Update: {
           actualizado_en?: string
           fecha_lista_precios?: string
           id?: number
           tasa_bcv?: number
+          ultimo_respaldo_en?: string | null
+          ultimo_respaldo_por?: string
         }
         Relationships: []
       }
@@ -544,6 +550,7 @@ export type Database = {
           nombre: string
           rol: string
           sede_asignada: string
+          tutorial_completado: boolean
         }
         ComputedFields: never
         Insert: {
@@ -556,6 +563,7 @@ export type Database = {
           nombre?: string
           rol?: string
           sede_asignada?: string
+          tutorial_completado?: boolean
         }
         Update: {
           activo?: boolean
@@ -567,6 +575,7 @@ export type Database = {
           nombre?: string
           rol?: string
           sede_asignada?: string
+          tutorial_completado?: boolean
         }
         Relationships: []
       }
@@ -1081,6 +1090,10 @@ export type Database = {
         }
         Returns: Json
       }
+      marcar_tutorial_usuario: {
+        Args: { p_completado?: boolean }
+        Returns: undefined
+      }
       obtener_conteo_semanal: {
         Args: {
           p_almacen_id?: string
@@ -1109,6 +1122,16 @@ export type Database = {
         Args: { p_almacen_id?: string; p_desde?: string; p_hasta?: string }
         Returns: Json
       }
+      registrar_evento_respaldo: {
+        Args: {
+          p_accion: string
+          p_formato: string
+          p_hash_sha256?: string
+          p_secciones: string[]
+          p_total_registros: number
+        }
+        Returns: Json
+      }
       registrar_movimiento_carrito: {
         Args: {
           p_almacen_destino_id?: string
@@ -1134,6 +1157,7 @@ export type Database = {
         }
         Returns: Json
       }
+      restaurar_respaldo_integral: { Args: { p_payload: Json }; Returns: Json }
     }
     Enums: {
       [_ in never]: never
