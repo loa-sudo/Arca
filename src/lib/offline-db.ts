@@ -9,7 +9,7 @@ import type {
   TipoMovimiento,
 } from "@/modules/movimientos/types";
 
-const DB_NAME = "stockpro_offline_v1";
+const DB_NAME = "arca_offline_v1";
 const DB_VERSION = 1;
 
 export interface RegistrarMovimientoPayload {

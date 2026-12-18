@@ -4,7 +4,7 @@
  * antes de desplegar en Vercel o compilar el paquete comercial.
  */
 export const EMPRESA = {
-  nombre: process.env.NEXT_PUBLIC_EMPRESA_NOMBRE?.trim() || "StockPro",
+  nombre: process.env.NEXT_PUBLIC_EMPRESA_NOMBRE?.trim() || "Arca",
   nombreLegal:
     process.env.NEXT_PUBLIC_EMPRESA_NOMBRE_LEGAL?.trim() || "MI EMPRESA, C.A.",
   subtitulo:

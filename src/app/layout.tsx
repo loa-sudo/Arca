@@ -45,7 +45,7 @@ export const viewport: Viewport = {
 const THEME_INIT_SCRIPT = `
 (function() {
   try {
-    var m = localStorage.getItem('stockpro_theme') || 'system';
+    var m = localStorage.getItem('arca_theme') || 'system';
     var d = m === 'dark' || (m === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     if (d) {
       document.documentElement.classList.add('dark');

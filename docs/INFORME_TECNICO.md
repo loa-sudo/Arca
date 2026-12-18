@@ -1,7 +1,7 @@
 # Informe Técnico, Arquitectura y Seguridad del Sistema
 
 > [!NOTE]
-> Este documento describe la arquitectura real, tecnologías, modelo de datos, controles de seguridad y especificaciones técnicas del **Ecosistema de Inventario, Despachos, Presupuestos y Etiquetas** (edición White-Label **StockPro**, compatible con instalación Web, PWA y empaquetado Android APK vía TWA).
+> Este documento describe la arquitectura real, tecnologías, modelo de datos, controles de seguridad y especificaciones técnicas del **Ecosistema de Inventario, Despachos, Presupuestos y Etiquetas** (edición White-Label **Arca**, compatible con instalación Web, PWA y empaquetado Android APK vía TWA).
 
 ---
 
@@ -19,7 +19,7 @@ El sistema es una aplicación web progresiva (**PWA**) y multiplataforma constru
 
 ## 2. Stack Tecnológico
 
-Todas las versiones detalladas provienen del manifiesto [package.json](file:///C:/Users/Usuario/.gemini/antigravity/scratch/sistema-inventario-comercial/package.json):
+Todas las versiones detalladas provienen del manifiesto [package.json](../package.json):
 
 | Capa | Tecnología / Paquete | Versión | Función Principal |
 | :--- | :--- | :---: | :--- |
@@ -66,7 +66,7 @@ flowchart TD
 
     subgraph OFFLINE["Capa Offline en Dispositivo"]
         SW["Service Worker (sw.js)"]
-        IDB["IndexedDB (stockpro_offline_v1)"]
+        IDB["IndexedDB (arca_offline_v1)"]
     end
 
     U <-->|"Caché estática + Cola"| OFFLINE

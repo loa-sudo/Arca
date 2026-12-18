@@ -18,7 +18,7 @@ interface ThemeContextValue {
   cycleMode: () => void;
 }
 
-const STORAGE_KEY = "stockpro_theme";
+const STORAGE_KEY = "arca_theme";
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function resolverTema(mode: ThemeMode): ResolvedTheme {

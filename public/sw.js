@@ -1,4 +1,4 @@
-const CACHE_NAME = "stockpro-pwa-v1";
+const CACHE_NAME = "arca-pwa-v1";
 const PRECACHE_URLS = [
   "/offline",
   "/logo.png",

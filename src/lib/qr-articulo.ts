@@ -43,13 +43,13 @@ export function generarContenidoQrArticulo(params: {
 }): string {
   const codigo = params.codigo.trim().toUpperCase();
   if (params.modo === "codigo") {
-    return `STOCKPRO|${codigo}|${params.id}`;
+    return `ARCA|${codigo}|${params.id}`;
   }
   const base = (params.baseUrl || "").trim().replace(/\/+$/, "");
   if (base) {
     return `${base}/inventario/${params.id}?cod=${encodeURIComponent(codigo)}`;
   }
-  return `STOCKPRO|${codigo}|${params.id}`;
+  return `ARCA|${codigo}|${params.id}`;
 }
 
 /**
@@ -60,10 +60,10 @@ export function parsearQrArticulo(textoCrudo: string): ResultadoParseoQr {
   const raw = textoCrudo.trim();
   if (!raw) return { tipo: "desconocido", raw };
 
-  // 1) Formato estructurado: STOCKPRO|MOT061|<uuid?>
+  // 1) Formato estructurado: ARCA|MOT061|<uuid?>
   if (
-    raw.toUpperCase().startsWith("STOCKPRO|") ||
-    raw.toUpperCase().startsWith("STOCKPRO:")
+    raw.toUpperCase().startsWith("ARCA|") ||
+    raw.toUpperCase().startsWith("ARCA:")
   ) {
     const sep = raw.includes("|") ? "|" : ":";
     const partes = raw.split(sep).map((s) => s.trim());
